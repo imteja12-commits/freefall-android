@@ -160,14 +160,14 @@ class OverlayManager(
                 stepCardView = null
             } else {
                 val label = when {
-                    ui.status == AgentStatus.LISTENING -> if (liveVoiceActive) "Skyfall Live · Listening" else "Listening"
+                    ui.status == AgentStatus.LISTENING -> if (liveVoiceActive) "Freefall Live · Listening" else "Listening"
                     ui.status == AgentStatus.THINKING -> "Thinking (turn ${ui.turn}/${ui.maxTurns})"
                     ui.status == AgentStatus.ACTING -> "Acting (turn ${ui.turn}/${ui.maxTurns})"
                     ui.status == AgentStatus.WAITING_CONFIRMATION -> "Waiting for approval"
                     ui.status == AgentStatus.PAUSED -> "Paused"
                     ui.status == AgentStatus.ERROR -> "Attention"
-                    liveVoiceActive -> "Skyfall Live · Ready"
-                    else -> "Skyfall"
+                    liveVoiceActive -> "Freefall Live · Ready"
+                    else -> "Freefall"
                 }
                 val detail = ui.errorMessage
                     ?: ui.steps.lastOrNull()?.text

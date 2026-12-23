@@ -218,7 +218,7 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
 
         val pm = context.getSystemService(PowerManager::class.java)
         val wakeLock = runCatching {
-            pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "skyfall:routine")?.apply {
+            pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "freefall:routine")?.apply {
                 acquire(20_000L)
             }
         }.getOrNull()

@@ -89,14 +89,17 @@ class FreefallRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Base URL").performScrollTo().assertIsDisplayed()
 
-        // Navigate to Home -> check Live tab and Type & Do composer
+        // Navigate to Home -> check Freefall title, Live tab, and fixed Run + Hold to Talk buttons
         composeRule.onNodeWithContentDescription("Home screen").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Freefall").assertIsDisplayed()
         composeRule.onNodeWithTag("home_live_list").performScrollToNode(hasContentDescription("Go Live"))
         composeRule.onNodeWithContentDescription("Go Live").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Task command input").performTextInput("scroll down")
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Run typed task").assertIsDisplayed()
+        composeRule.onNodeWithText("Run").assertIsDisplayed()
+        composeRule.onNodeWithText("Hold to Talk").assertIsDisplayed()
 
         // Switch to Routines tab -> open New Scheduled Routine dialog -> create alarm routine
         composeRule.onNodeWithContentDescription("Routines tab").performClick()

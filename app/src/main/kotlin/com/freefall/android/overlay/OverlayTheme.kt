@@ -12,8 +12,8 @@ import android.graphics.Color
 import android.provider.Settings
 
 internal object OverlayPalette {
-    const val ACCENT = 0xFFFF6233.toInt()
-    const val ACCENT_SOFT = 0x33FF6233
+    const val ACCENT = 0xFF0277BD.toInt()
+    const val ACCENT_SOFT = 0x330EA5E9
     const val ERROR_RED = 0xFFD93025.toInt()
     const val PAUSED_AMBER = 0xFFE37400.toInt()
 

@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">Skyfall</string>
-    <string name="accessibility_service_label">Skyfall Agent</string>
+    <string name="app_name">Freefall</string>
+    <string name="accessibility_service_label">Freefall Agent</string>
     <string name="accessibility_service_summary">Voice and text screen agent</string>
     <string name="accessibility_service_description">Reads visible on-screen elements, takes a single screenshot only when needed, and performs taps, scrolls, and typing you request. Password values are never read.</string>
-    <string name="qs_tile_label">Skyfall</string>
+    <string name="qs_tile_label">Freefall</string>
 </resources>

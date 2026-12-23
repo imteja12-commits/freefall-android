@@ -23,7 +23,7 @@ import com.freefall.android.MainActivity
 
 const val ACTION_STOP_AGENT = "com.freefall.android.ACTION_STOP_AGENT"
 private const val CHANNEL_ID = "freefall_agent_status"
-private const val ROUTINE_CHANNEL_ID = "skyfall_routine_alerts"
+private const val ROUTINE_CHANNEL_ID = "freefall_routine_alerts"
 private const val NOTIFICATION_ID = 4101
 private const val ROUTINE_NOTIFICATION_ID = 4102
 
@@ -34,10 +34,10 @@ class AgentNotificationHelper(private val context: Context) {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Skyfall Active Agent",
+                "Freefall Active Agent",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Shows when Skyfall is running and provides a quick Stop action."
+                description = "Shows when Freefall is running and provides a quick Stop action."
             }
             nm.createNotificationChannel(channel)
         }
@@ -47,7 +47,7 @@ class AgentNotificationHelper(private val context: Context) {
                 "Scheduled Routines",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Alerts when an alarm-scheduled Skyfall routine triggers."
+                description = "Alerts when an alarm-scheduled Freefall routine triggers."
             }
             nm.createNotificationChannel(channel)
         }
@@ -80,7 +80,7 @@ class AgentNotificationHelper(private val context: Context) {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.freefall.android.R.drawable.ic_qs_freefall)
-            .setContentTitle("Skyfall is active")
+            .setContentTitle("Freefall is active")
             .setContentText(taskSummary.ifBlank { "Operating screen…" })
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

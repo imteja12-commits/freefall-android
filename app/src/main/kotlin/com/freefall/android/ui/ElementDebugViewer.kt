@@ -117,7 +117,7 @@ fun ElementDebugViewer(
                     text = if (snapshot.serviceConnected) {
                         "No visible elements captured yet. Switch apps or tap Refresh Tree."
                     } else {
-                        "Enable Skyfall Agent in Accessibility settings to inspect the live screen element table."
+                        "Enable Freefall Agent in Accessibility settings to inspect the live screen element table."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

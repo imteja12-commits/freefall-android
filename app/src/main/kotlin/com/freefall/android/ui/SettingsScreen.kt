@@ -436,7 +436,7 @@ fun SettingsScreen(
 
                 SwitchSettingRow(
                     title = "Auto-speak replies in Live mode",
-                    subtitle = "Hands-free Skyfall Live reads short outcomes aloud before listening again",
+                    subtitle = "Hands-free Freefall Live reads short outcomes aloud before listening again",
                     checked = liveAutoSpeak,
                     onCheckedChange = { liveAutoSpeak = it },
                     contentDesc = "Toggle Live auto speak",
@@ -544,9 +544,10 @@ fun SettingsScreen(
                                 blockPkgInput = ""
                             }
                         },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("Block")
+                        Text("Block", maxLines = 1)
                     }
                 }
                 Text(

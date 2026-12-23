@@ -1,15 +1,15 @@
-# Skyfall (Freefall for Android)
+# Freefall for Android
 
 Minimal, accessibility-based live mobile AI assistant for Android 11+ (`minSdk 30`, `targetSdk 37`, `arm64-v8a`), built in pure Kotlin with Jetpack Compose, Material 3, and plain `WindowManager` overlays.
 
 Preserves MIT licensing and behavioral architecture from Freefall ([`LICENSE`](LICENSE)).
 
-## What's New in v0.2.0
+## What's New in v0.3.0
 
-- **Minimal Skyfall Icon & Breathable Material 3 UI** — matte obsidian + `#FF6233` Skyfall adaptive icon (plus monochrome themed layer), crisp vector tab icons, `FlowRow` wrapping controls, and generous zero-overlap spacing across every screen and card.
-- **Groq + Model Picker + Live Model Discovery** — native **Groq** preset (`https://api.groq.com/openai/v1`), curated presets for **Gemini**, **Groq**, **OpenAI**, and **Anthropic**, live `/models` fetching via your API key, custom model ID support, and explicit Save / Update / Remove controls in Android Keystore AES-256-GCM.
-- **Skydive-Inspired Live Mode & Type-Anywhere** — continuous hands-free **Go Live** voice loop (auto-listen → act → brief spoken reply → listen again), spacious **Type & Do** command bar, and tapping the floating Skyfall bubble over any app opens a floating command bar to type or toggle Live without leaving your screen.
-- **Exact-Time Scheduled Routines (Alarms)** — save routines with an exact hour/minute and repeat days (Once, Daily, Weekdays, or custom days), backed by Android `AlarmManager` with automatic reboot re-scheduling.
+- **Freefall Brand & Skyfall Blue Identity** — restored **Freefall** naming across the app, notifications, and overlays, paired with a minimal Skyfall Blue adaptive app icon (`#061428`–`#0D2C54` backdrop with `#38BDF8` / `#0EA5E9` chevrons) and cohesive Skyfall Blue Light/Dark theme.
+- **Fixed Command Button & Zero-Clip Actions** — matched rounded-rect `Run` and `Hold to Talk` composer buttons with single-line non-clipping text (and automatic full-width stacking at large accessibility font scales), plus refined floating command bar actions.
+- **Groq + Model Picker + Live Model Discovery** — native **Groq** preset (`https://api.groq.com/openai/v1`), curated presets for **Gemini**, **Groq**, **OpenAI**, and **Anthropic**, live `/models` fetching via your API key, custom model ID support, and explicit Save / Update / Remove key controls in Android Keystore AES-256-GCM.
+- **Skydive-Inspired Live Mode & Exact-Time Routines** — continuous hands-free **Go Live** voice loop, floating quick-command bubble overlay, and alarm-style scheduled routines backed by Android `AlarmManager`.
 
 ## Build & Verify
 

@@ -92,7 +92,7 @@ fun SetupScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "Why Skyfall needs Accessibility access:",
+                            text = "Why Freefall needs Accessibility access:",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )

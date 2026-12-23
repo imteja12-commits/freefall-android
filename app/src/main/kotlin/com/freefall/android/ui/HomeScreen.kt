@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -59,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -169,7 +171,7 @@ fun HomeScreen(
             onDismissRequest = onDismissConsent,
             title = { Text("Share screen context?") },
             text = {
-                Text("Before sending your first request, Skyfall will send $scopeDesc to $host using your ${settings.providerKind.displayName} key. Password values are never included.")
+                Text("Before sending your first request, Freefall will send $scopeDesc to $host using your ${settings.providerKind.displayName} key. Password values are never included.")
             },
             confirmButton = {
                 Button(
@@ -404,7 +406,7 @@ fun HomeScreen(
                                         verticalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
                                         val headline = when {
-                                            liveState.active -> "Skyfall Live · ${liveState.phase}"
+                                            liveState.active -> "Freefall Live · ${liveState.phase}"
                                             agentState.currentTask.isNotBlank() -> agentState.currentTask
                                             else -> "Ready · ${settings.providerKind.displayName}"
                                         }
@@ -541,7 +543,7 @@ fun HomeScreen(
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Text(
-                                            text = "Enable Skyfall Agent to read screen elements and tap for you.",
+                                            text = "Enable Freefall Agent to read screen elements and tap for you.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -655,7 +657,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Breathable bottom "Type & Do" composer card (no shrinking/cramping)
+                // Breathable bottom "Type & Do" composer card (matched 1-line buttons, zero clipping)
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
@@ -666,94 +668,182 @@ fun HomeScreen(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        val submitCurrentTask = {
+                            val trimmed = taskInput.trim()
+                            if (trimmed.isNotEmpty()) {
+                                taskInput = ""
+                                onSubmitTask(trimmed)
+                            }
+                        }
+
                         OutlinedTextField(
                             value = taskInput,
                             onValueChange = { taskInput = it },
-                            placeholder = { Text("Type what Skyfall should do…") },
+                            placeholder = { Text("Type what Freefall should do…") },
                             minLines = 1,
                             maxLines = 3,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
-                                onSend = {
-                                    val trimmed = taskInput.trim()
-                                    if (trimmed.isNotEmpty()) {
-                                        taskInput = ""
-                                        onSubmitTask(trimmed)
-                                    }
-                                },
+                                onSend = { submitCurrentTask() },
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { contentDescription = "Task command input" },
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Button(
-                                enabled = taskInput.isNotBlank(),
-                                onClick = {
-                                    val trimmed = taskInput.trim()
-                                    if (trimmed.isNotEmpty()) {
-                                        taskInput = ""
-                                        onSubmitTask(trimmed)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .semantics { contentDescription = "Run typed task" },
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_send),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.size(8.dp))
-                                Text("Run Command")
-                            }
-
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = if (speechState.isListening) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .pointerInput(Unit) {
-                                        detectTapGestures(
-                                            onPress = {
-                                                onStartVoiceHold()
-                                                tryAwaitRelease()
-                                                onStopVoiceHold()
-                                            },
+                        val fontScale = LocalDensity.current.fontScale
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val sideBySide = maxWidth >= 260.dp && fontScale <= 1.2f
+                            if (sideBySide) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Button(
+                                        enabled = taskInput.isNotBlank(),
+                                        onClick = submitCurrentTask,
+                                        shape = MaterialTheme.shapes.medium,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                        modifier = Modifier
+                                            .weight(0.45f)
+                                            .heightIn(min = 48.dp)
+                                            .semantics { contentDescription = "Run typed task" },
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_send),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.size(6.dp))
+                                        Text(
+                                            text = "Run",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    .semantics {
-                                        contentDescription = if (speechState.isListening) "Listening, release to finish" else "Hold to talk"
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
+
+                                    Surface(
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = if (speechState.isListening) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier
+                                            .weight(0.55f)
+                                            .heightIn(min = 48.dp)
+                                            .pointerInput(Unit) {
+                                                detectTapGestures(
+                                                    onPress = {
+                                                        onStartVoiceHold()
+                                                        tryAwaitRelease()
+                                                        onStopVoiceHold()
+                                                    },
+                                                )
+                                            }
+                                            .semantics {
+                                                contentDescription = if (speechState.isListening) "Listening, release to finish" else "Hold to talk"
+                                            },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_mic),
+                                                contentDescription = null,
+                                                tint = if (speechState.isListening) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.size(6.dp))
+                                            Text(
+                                                text = if (speechState.isListening) "Listening…" else "Hold to Talk",
+                                                color = if (speechState.isListening) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_mic),
-                                        contentDescription = null,
-                                        tint = if (speechState.isListening) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.size(8.dp))
-                                    Text(
-                                        text = if (speechState.isListening) "Listening…" else "Hold to Talk",
-                                        color = if (speechState.isListening) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                    )
+                                    Button(
+                                        enabled = taskInput.isNotBlank(),
+                                        onClick = submitCurrentTask,
+                                        shape = MaterialTheme.shapes.medium,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .semantics { contentDescription = "Run typed task" },
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_send),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.size(8.dp))
+                                        Text(
+                                            text = "Run Command",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+
+                                    Surface(
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = if (speechState.isListening) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .pointerInput(Unit) {
+                                                detectTapGestures(
+                                                    onPress = {
+                                                        onStartVoiceHold()
+                                                        tryAwaitRelease()
+                                                        onStopVoiceHold()
+                                                    },
+                                                )
+                                            }
+                                            .semantics {
+                                                contentDescription = if (speechState.isListening) "Listening, release to finish" else "Hold to talk"
+                                            },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_mic),
+                                                contentDescription = null,
+                                                tint = if (speechState.isListening) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.size(8.dp))
+                                            Text(
+                                                text = if (speechState.isListening) "Listening…" else "Hold to Talk",
+                                                color = if (speechState.isListening) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1084,6 +1174,7 @@ private fun RoutineEditorDialog(
                                     Text("Hour", style = MaterialTheme.typography.labelSmall)
                                     OutlinedButton(
                                         onClick = { onHourChange((hour + 1) % 24) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                     ) { Text("+") }
                                     Text(
@@ -1093,6 +1184,7 @@ private fun RoutineEditorDialog(
                                     )
                                     OutlinedButton(
                                         onClick = { onHourChange((hour + 23) % 24) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                     ) { Text("-") }
                                 }
@@ -1105,6 +1197,7 @@ private fun RoutineEditorDialog(
                                     Text("Min", style = MaterialTheme.typography.labelSmall)
                                     OutlinedButton(
                                         onClick = { onMinuteChange((minute + 1) % 60) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                     ) { Text("+") }
                                     Text(
@@ -1114,6 +1207,7 @@ private fun RoutineEditorDialog(
                                     )
                                     OutlinedButton(
                                         onClick = { onMinuteChange((minute + 59) % 60) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                     ) { Text("-") }
                                 }
@@ -1127,13 +1221,27 @@ private fun RoutineEditorDialog(
                                     FilterChip(
                                         selected = !isPm,
                                         onClick = { if (isPm) onHourChange(hour - 12) },
-                                        label = { Text("AM") },
+                                        label = {
+                                            Text(
+                                                "AM",
+                                                maxLines = 1,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        },
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                     )
                                     FilterChip(
                                         selected = isPm,
                                         onClick = { if (!isPm) onHourChange((hour + 12) % 24) },
-                                        label = { Text("PM") },
+                                        label = {
+                                            Text(
+                                                "PM",
+                                                maxLines = 1,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        },
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                     )
                                 }

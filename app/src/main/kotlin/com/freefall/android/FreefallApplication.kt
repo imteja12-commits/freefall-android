@@ -76,7 +76,7 @@ class FreefallApplication : Application() {
 }
 
 /**
- * Manual dependency container for the single-process Skyfall Android app.
+ * Manual dependency container for the single-process Freefall Android app.
  */
 class AppContainer(app: Application) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -267,7 +267,7 @@ class AppContainer(app: Application) {
             active = true,
             phase = "Listening",
             turnsCount = 0,
-            note = "Skyfall Live started — speak naturally.",
+            note = "Freefall Live started — speak naturally.",
         )
         overlayManager.setLiveMode(true)
         overlayManager.updateState(agentLoop.state.value)

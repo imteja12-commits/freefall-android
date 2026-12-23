@@ -156,13 +156,13 @@ fun FreefallAppRoot(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Image(
-                            painter = painterResource(R.drawable.ic_skyfall_mark),
+                            painter = painterResource(R.drawable.ic_freefall_mark),
                             contentDescription = null,
                             modifier = Modifier.size(26.dp),
                         )
                         Text(
                             when (activeScreen) {
-                                AppScreen.HOME -> "Skyfall"
+                                AppScreen.HOME -> "Freefall"
                                 AppScreen.SETTINGS -> "Settings"
                                 AppScreen.SETUP -> "Setup"
                             },

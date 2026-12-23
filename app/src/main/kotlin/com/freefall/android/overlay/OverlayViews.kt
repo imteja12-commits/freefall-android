@@ -30,7 +30,7 @@ import com.freefall.android.device.Bounds
 import kotlin.math.abs
 
 /**
- * 56 dp plain-View floating Skyfall bubble supporting tap-to-type, hold-to-talk, and drag.
+ * 56 dp plain-View floating Freefall bubble supporting tap-to-type, hold-to-talk, and drag.
  */
 @SuppressLint("ViewConstructor")
 class FloatingBubbleView(
@@ -82,13 +82,13 @@ class FloatingBubbleView(
                     bgDrawable.setStroke(strokePx, Color.WHITE)
                     setTextColor(Color.WHITE)
                     text = "LIVE"
-                    contentDescription = "Skyfall Live active. Tap to type or stop."
+                    contentDescription = "Freefall Live active. Tap to type or stop."
                 } else {
                     bgDrawable.setColor(OverlayPalette.bubbleIdleFill(context))
                     bgDrawable.setStroke(strokePx, OverlayPalette.ACCENT)
                     setTextColor(OverlayPalette.ACCENT)
-                    text = "SF"
-                    contentDescription = "Skyfall bubble idle. Tap to type or hold to speak."
+                    text = "FF"
+                    contentDescription = "Freefall bubble idle. Tap to type or hold to speak."
                 }
             }
             AgentStatus.LISTENING -> {
@@ -96,35 +96,35 @@ class FloatingBubbleView(
                 bgDrawable.setStroke(strokePx, Color.WHITE)
                 setTextColor(Color.WHITE)
                 text = "MIC"
-                contentDescription = "Skyfall listening. Release or speak command."
+                contentDescription = "Freefall listening. Release or speak command."
             }
             AgentStatus.THINKING -> {
                 bgDrawable.setColor(OverlayPalette.cardBackground(context))
                 bgDrawable.setStroke(strokePx, OverlayPalette.ACCENT)
                 setTextColor(OverlayPalette.ACCENT)
                 text = "..."
-                contentDescription = "Skyfall thinking. Tap to stop."
+                contentDescription = "Freefall thinking. Tap to stop."
             }
             AgentStatus.ACTING, AgentStatus.WAITING_CONFIRMATION -> {
                 bgDrawable.setColor(OverlayPalette.ACCENT)
                 bgDrawable.setStroke(strokePx, OverlayPalette.cardStroke(context))
                 setTextColor(Color.WHITE)
                 text = "ACT"
-                contentDescription = "Skyfall acting. Tap to stop."
+                contentDescription = "Freefall acting. Tap to stop."
             }
             AgentStatus.PAUSED -> {
                 bgDrawable.setColor(OverlayPalette.cardBackground(context))
                 bgDrawable.setStroke(strokePx, OverlayPalette.PAUSED_AMBER)
                 setTextColor(OverlayPalette.PAUSED_AMBER)
                 text = "II"
-                contentDescription = "Skyfall paused. Tap to type or hold to speak."
+                contentDescription = "Freefall paused. Tap to type or hold to speak."
             }
             AgentStatus.ERROR -> {
                 bgDrawable.setColor(OverlayPalette.cardBackground(context))
                 bgDrawable.setStroke(strokePx, OverlayPalette.ERROR_RED)
                 setTextColor(OverlayPalette.ERROR_RED)
                 text = "!"
-                contentDescription = "Skyfall error. Tap to open command bar."
+                contentDescription = "Freefall error. Tap to open command bar."
             }
         }
     }
@@ -191,7 +191,7 @@ class FloatingBubbleView(
 }
 
 /**
- * Floating "Type & Go Live" quick command bar shown over any app when tapping the Skyfall bubble.
+ * Floating "Type & Go Live" quick command bar shown over any app when tapping the Freefall bubble.
  */
 @SuppressLint("ViewConstructor")
 class QuickCommandOverlayView(
@@ -220,7 +220,7 @@ class QuickCommandOverlayView(
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(context).apply {
-            text = "Skyfall Live Command"
+            text = "Freefall Live Command"
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(OverlayPalette.ACCENT)
@@ -237,7 +237,7 @@ class QuickCommandOverlayView(
             }
             minHeight = OverlayPalette.dp(context, 48)
             setPadding(OverlayPalette.dp(context, 12), 0, OverlayPalette.dp(context, 12), 0)
-            contentDescription = "Open Skyfall app"
+            contentDescription = "Open Freefall app"
             setOnClickListener { onOpenApp() }
         }
         val closeBtn = Button(context).apply {
@@ -298,6 +298,9 @@ class QuickCommandOverlayView(
             isAllCaps = false
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(OverlayPalette.dp(context, 12), 0, OverlayPalette.dp(context, 12), 0)
             setTextColor(OverlayPalette.textPrimary(context))
             background = GradientDrawable().apply {
                 cornerRadius = OverlayPalette.dpF(context, 12f)
@@ -308,10 +311,13 @@ class QuickCommandOverlayView(
             setOnClickListener { onToggleLive() }
         }
         val runButton = Button(context).apply {
-            text = "Run Command"
+            text = "Run"
             isAllCaps = false
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(OverlayPalette.dp(context, 12), 0, OverlayPalette.dp(context, 12), 0)
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
                 cornerRadius = OverlayPalette.dpF(context, 12f)
@@ -321,10 +327,10 @@ class QuickCommandOverlayView(
             contentDescription = "Run typed command"
             setOnClickListener { submitCurrent() }
         }
-        actionsRow.addView(liveButton, LayoutParams(0, OverlayPalette.dp(context, 48), 1f).apply {
+        actionsRow.addView(liveButton, LayoutParams(0, OverlayPalette.dp(context, 48), 1.1f).apply {
             marginEnd = OverlayPalette.dp(context, 10)
         })
-        actionsRow.addView(runButton, LayoutParams(0, OverlayPalette.dp(context, 48), 1f))
+        actionsRow.addView(runButton, LayoutParams(0, OverlayPalette.dp(context, 48), 0.9f))
 
         addView(headerRow)
         addView(inputField, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -414,7 +420,7 @@ class StepCardView(
             minHeight = OverlayPalette.dp(context, 48)
             minWidth = OverlayPalette.dp(context, 80)
             setPadding(OverlayPalette.dp(context, 16), 0, OverlayPalette.dp(context, 16), 0)
-            contentDescription = "Stop Skyfall agent"
+            contentDescription = "Stop Freefall agent"
             setOnClickListener { onStopClicked() }
         }
 
@@ -546,7 +552,7 @@ class ConfirmCardView(
 }
 
 /**
- * Non-touchable overlay that draws a crisp #FF6233 outline and label badge around a target
+ * Non-touchable overlay that draws a crisp Skyfall Blue outline and label badge around a target
  * element for Preview and Guide modes.
  */
 class TargetHighlightOverlayView(context: Context) : View(context) {
