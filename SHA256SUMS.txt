@@ -1,1 +1,2 @@
+f4f8c8ef4934e7c8fcb4628bb491b4245ce3f235ffbbf5c74765d2f1fa1c0e64  freefall-android-v0.2.0-release.apk
 3c5f206c77206cd69095d21f47a35d05d38fe42bd9a0255905b22ce527f09c27  freefall-android-v0.1.0-release.apk
