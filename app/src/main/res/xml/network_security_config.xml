@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Runtime HTTPS-only policy is strictly enforced in OkHttp (HttpsPolicyInterceptor),
+         which blocks all non-HTTPS requests and redirects unless the user explicitly
+         allowlisted that exact host/address in Settings > Privacy. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

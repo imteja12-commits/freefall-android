@@ -1,0 +1,16 @@
+HSPLcom/freefall/android/FreefallApplication;-><init>()V
+HSPLcom/freefall/android/FreefallApplication;->onCreate()V
+HSPLcom/freefall/android/AppContainer;-><init>(Landroid/app/Application;)V
+HSPLcom/freefall/android/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/freefall/android/MainActivityKt;->FreefallAppRoot(Lcom/freefall/android/ui/FreefallUiController;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)V
+HSPLcom/freefall/android/device/FreefallAccessibilityService;->onServiceConnected()V
+HSPLcom/freefall/android/device/FreefallAccessibilityService;->onAccessibilityEvent(Landroid/view/accessibility/AccessibilityEvent;)V
+HSPLcom/freefall/android/device/ElementExtractor;->extract(Landroid/accessibilityservice/AccessibilityService;IILjava/lang/String;)Lcom/freefall/android/device/ElementTable;
+HSPLcom/freefall/android/device/ElementTableBuilder;->build(Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;IILjava/util/List;J)Lcom/freefall/android/device/ElementTable;
+HSPLcom/freefall/android/agent/InstantCommands;->match(Ljava/lang/String;Lcom/freefall/android/device/ElementTable;Lcom/freefall/android/agent/LastScrollState;J)Lcom/freefall/android/agent/InstantMatchResult;
+HSPLcom/freefall/android/agent/LineParser;->feed(Ljava/lang/String;)Ljava/util/List;
+HSPLcom/freefall/android/agent/StreamGuard;->feed(Lcom/freefall/android/model/StreamChunk;)Ljava/lang/String;
+HSPLcom/freefall/android/safety/SafetyGate;->evaluateLocalRule(Lcom/freefall/android/agent/AgentCommand;Lcom/freefall/android/device/ElementTable;)Lcom/freefall/android/agent/SafetyVerdict;
+HSPLcom/freefall/android/safety/RiskClassifier;->classifyText(Ljava/lang/String;)Lcom/freefall/android/safety/RiskCategory;
+HSPLcom/freefall/android/data/SettingsStore;-><init>(Landroid/content/Context;)V
+HSPLcom/freefall/android/data/KeyVault;-><init>(Landroid/content/Context;)V

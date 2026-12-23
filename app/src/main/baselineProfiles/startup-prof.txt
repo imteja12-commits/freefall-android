@@ -1,0 +1,7 @@
+Lcom/freefall/android/FreefallApplication;
+Lcom/freefall/android/AppContainer;
+Lcom/freefall/android/MainActivity;
+Lcom/freefall/android/ui/FreefallUiController;
+Lcom/freefall/android/data/SettingsStore;
+Lcom/freefall/android/data/KeyVault;
+Lcom/freefall/android/device/AccessibilityBridge;
