@@ -36,6 +36,12 @@ data class SavedRoutine(
     val id: String,
     val title: String,
     val commandText: String,
+    val hour: Int? = null,
+    val minute: Int? = null,
+    val daysOfWeek: Set<Int> = emptySet(),
+    val enabled: Boolean = true,
+    val lastRunAtMs: Long? = null,
+    val lastRunStatus: String? = null,
 )
 
 @Serializable
@@ -46,7 +52,7 @@ data class LocalExtrasSnapshot(
 )
 
 /**
- * Stores short-text task history (no images), sanitized per-app notes, and saved routines.
+ * Stores short-text task history (no images), sanitized per-app notes, and scheduled/quick routines.
  */
 class TaskHistoryStore(
     private val storageFile: File,
@@ -112,16 +118,86 @@ class TaskHistoryStore(
         _snapshot.value.appNotes[packageName.trim().lowercase()].orEmpty()
 
     suspend fun saveRoutine(title: String, commandText: String) {
+        upsertRoutine(
+            id = null,
+            title = title,
+            commandText = commandText,
+            hour = null,
+            minute = null,
+            daysOfWeek = emptySet(),
+            enabled = true,
+        )
+    }
+
+    suspend fun upsertRoutine(
+        id: String?,
+        title: String,
+        commandText: String,
+        hour: Int?,
+        minute: Int?,
+        daysOfWeek: Set<Int>,
+        enabled: Boolean = true,
+    ): SavedRoutine? {
         val cleanTitle = PromptBuilder.plainNote(title).take(48)
         val cleanCmd = commandText.trim().take(240)
-        if (cleanTitle.isBlank() || cleanCmd.isBlank()) return
+        if (cleanTitle.isBlank() || cleanCmd.isBlank()) return null
+
+        val validHour = hour?.takeIf { it in 0..23 }
+        val validMinute = if (validHour != null) minute?.takeIf { it in 0..59 } ?: 0 else null
+        val validDays = if (validHour != null) daysOfWeek.filter { it in 1..7 }.toSet() else emptySet()
+
         val current = _snapshot.value
+        val existing = id?.let { targetId -> current.routines.firstOrNull { it.id == targetId } }
         val routine = SavedRoutine(
-            id = "r_${System.currentTimeMillis()}",
+            id = existing?.id ?: "r_${System.currentTimeMillis()}_${(current.routines.size + 1)}",
             title = cleanTitle,
             commandText = cleanCmd,
+            hour = validHour,
+            minute = validMinute,
+            daysOfWeek = validDays,
+            enabled = enabled,
+            lastRunAtMs = existing?.lastRunAtMs,
+            lastRunStatus = existing?.lastRunStatus,
         )
-        val updated = (listOf(routine) + current.routines).take(MAX_ROUTINES)
+        val updated = if (existing != null) {
+            current.routines.map { if (it.id == routine.id) routine else it }
+        } else {
+            (listOf(routine) + current.routines).take(MAX_ROUTINES)
+        }
+        persist(current.copy(routines = updated))
+        return routine
+    }
+
+    suspend fun setRoutineEnabled(id: String, enabled: Boolean): SavedRoutine? {
+        val current = _snapshot.value
+        var modified: SavedRoutine? = null
+        val updated = current.routines.map { r ->
+            if (r.id == id) {
+                r.copy(enabled = enabled).also { modified = it }
+            } else {
+                r
+            }
+        }
+        if (modified != null) {
+            persist(current.copy(routines = updated))
+        }
+        return modified
+    }
+
+    suspend fun markRoutineExecuted(id: String, status: String, disableAfterOneShot: Boolean) {
+        val current = _snapshot.value
+        val now = System.currentTimeMillis()
+        val updated = current.routines.map { r ->
+            if (r.id == id) {
+                r.copy(
+                    enabled = if (disableAfterOneShot && r.daysOfWeek.isEmpty()) false else r.enabled,
+                    lastRunAtMs = now,
+                    lastRunStatus = status.take(64),
+                )
+            } else {
+                r
+            }
+        }
         persist(current.copy(routines = updated))
     }
 

@@ -60,7 +60,7 @@ class FixtureAgentInstrumentedTest {
         }
         composeRule.onNodeWithContentDescription("Home screen").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Settings screen").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("Model").assertIsDisplayed()
+        composeRule.onNodeWithText("Model & API Keys").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Home screen").performClick()
         composeRule.onNodeWithContentDescription("Task command input").performTextInput("scroll down")
     }

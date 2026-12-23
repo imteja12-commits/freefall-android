@@ -9,6 +9,9 @@ package com.freefall.android.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +39,7 @@ import com.freefall.android.device.AccessibilitySnapshotState
 import com.freefall.android.device.ElementLayer
 import com.freefall.android.device.ElementNode
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ElementDebugViewer(
     snapshot: AccessibilitySnapshotState,
@@ -48,16 +52,16 @@ fun ElementDebugViewer(
         modifier = modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Surface(
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
                     text = if (snapshot.serviceConnected) "Accessibility Service: Connected" else "Accessibility Service: Not Enabled",
@@ -66,7 +70,7 @@ fun ElementDebugViewer(
                 )
                 if (table != null) {
                     Text(
-                        text = "App: ${table.appLabel.ifBlank { table.packageName.ifBlank { "Unknown" } }} (${table.elements.size} nodes, ${table.extractionMs} ms)",
+                        text = "App: ${table.appLabel.ifBlank { table.packageName.ifBlank { "Unknown" } }} (${table.elements.size} nodes · ${table.extractionMs} ms)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -78,7 +82,10 @@ fun ElementDebugViewer(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Button(
                         onClick = onOpenAccessibilitySettings,
                         modifier = Modifier
@@ -94,7 +101,7 @@ fun ElementDebugViewer(
                             .heightIn(min = 48.dp)
                             .semantics { contentDescription = "Refresh element table" },
                     ) {
-                        Text("Refresh")
+                        Text("Refresh Tree")
                     }
                 }
             }
@@ -102,25 +109,26 @@ fun ElementDebugViewer(
 
         if (table == null || table.elements.isEmpty()) {
             Surface(
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.large,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = if (snapshot.serviceConnected) {
-                        "No visible elements captured yet. Switch apps or tap Refresh."
+                        "No visible elements captured yet. Switch apps or tap Refresh Tree."
                     } else {
-                        "Enable Freefall Agent in Accessibility settings to inspect the live element table."
+                        "Enable Skyfall Agent in Accessibility settings to inspect the live screen element table."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(18.dp),
                 )
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(
                     items = table.elements,
@@ -136,14 +144,14 @@ fun ElementDebugViewer(
 @Composable
 private fun ElementRowCard(node: ElementNode) {
     Surface(
-        shape = MaterialTheme.shapes.small,
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -151,6 +159,9 @@ private fun ElementRowCard(node: ElementNode) {
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = node.bounds.formatCompact(),
@@ -160,7 +171,7 @@ private fun ElementRowCard(node: ElementNode) {
                 )
             }
             if (!node.isPassword && node.label.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = node.label,
                     style = MaterialTheme.typography.bodyMedium,
@@ -168,7 +179,7 @@ private fun ElementRowCard(node: ElementNode) {
                     overflow = TextOverflow.Ellipsis,
                 )
             } else if (node.isPassword) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "[protected password field]",
                     style = MaterialTheme.typography.bodySmall,
@@ -181,7 +192,7 @@ private fun ElementRowCard(node: ElementNode) {
                 if (node.layer != ElementLayer.NONE) add(node.layer.promptTag)
             }.joinToString(" · ")
             if (meta.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.bodySmall,

@@ -18,6 +18,9 @@ import com.freefall.android.agent.InstantCommands
 import com.freefall.android.agent.InstantMatchResult
 import com.freefall.android.data.AppSettings
 import com.freefall.android.data.VoiceRecognitionMode
+import com.freefall.android.model.ModelDiscoveryClient
+import com.freefall.android.model.ModelOption
+import com.freefall.android.model.ProviderException
 import com.freefall.android.model.ProviderFactory
 import com.freefall.android.model.ProviderKind
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,12 +34,25 @@ data class ConnectionTestState(
     val success: Boolean = false,
 )
 
+data class ModelFetchState(
+    val running: Boolean = false,
+    val message: String? = null,
+    val isError: Boolean = false,
+)
+
+data class SettingsFeedback(
+    val message: String,
+    val isError: Boolean = false,
+    val timestampMs: Long = System.currentTimeMillis(),
+)
+
 class FreefallUiController(
     private val context: Context,
     private val container: AppContainer,
 ) {
     val settingsFlow = container.settingsStore.settingsFlow
     val agentStateFlow = container.agentLoop.state
+    val liveStateFlow = container.liveState
     val accessibilityStateFlow = container.accessibilityBridge.state
     val speechStateFlow = container.speechCaptureManager.state
     val extrasFlow = container.historyStore.snapshot
@@ -47,11 +63,24 @@ class FreefallUiController(
     private val _testState = MutableStateFlow(ConnectionTestState())
     val testState: StateFlow<ConnectionTestState> = _testState.asStateFlow()
 
+    private val _modelFetchState = MutableStateFlow(ModelFetchState())
+    val modelFetchState: StateFlow<ModelFetchState> = _modelFetchState.asStateFlow()
+
+    private val _discoveredModels = MutableStateFlow<Map<ProviderKind, List<ModelOption>>>(emptyMap())
+    val discoveredModels: StateFlow<Map<ProviderKind, List<ModelOption>>> = _discoveredModels.asStateFlow()
+
+    private val _savedKeyPreviews = MutableStateFlow(container.keyVault.allMaskedPreviews())
+    val savedKeyPreviews: StateFlow<Map<ProviderKind, String>> = _savedKeyPreviews.asStateFlow()
+
+    private val _settingsFeedback = MutableStateFlow<SettingsFeedback?>(null)
+    val settingsFeedback: StateFlow<SettingsFeedback?> = _settingsFeedback.asStateFlow()
+
     private val _pendingConsentTask = MutableStateFlow<String?>(null)
     val pendingConsentTask: StateFlow<String?> = _pendingConsentTask.asStateFlow()
 
     fun refreshPermissions() {
         _permissions.value = readPermissions()
+        _savedKeyPreviews.value = container.keyVault.allMaskedPreviews()
     }
 
     fun readPermissions(): PermissionSnapshot {
@@ -68,6 +97,7 @@ class FreefallUiController(
             overlayEnabled = overlay,
             notificationsEnabled = notif,
             microphoneEnabled = mic,
+            exactAlarmsAllowed = container.routineAlarmScheduler.canScheduleExactAlarms(),
             ignoringBatteryOptimizations = container.isIgnoringBatteryOptimizations(),
             onDeviceSpeechAvailable = container.speechCaptureManager.isOnDeviceAvailable(),
         )
@@ -79,6 +109,10 @@ class FreefallUiController(
 
     fun stopAgent() {
         container.requestEmergencyStop("Stopped by user.")
+    }
+
+    fun toggleLiveMode() {
+        container.toggleLiveMode()
     }
 
     fun submitTaskText(rawText: String) {
@@ -132,6 +166,10 @@ class FreefallUiController(
     fun readKey(kind: ProviderKind): String =
         container.keyVault.readKey(container.keyVault.slotFor(kind))
 
+    fun clearFeedback() {
+        _settingsFeedback.value = null
+    }
+
     fun saveModelConfig(
         kind: ProviderKind,
         baseUrl: String,
@@ -141,12 +179,66 @@ class FreefallUiController(
         allowInsecureHttpHost: Boolean,
     ) {
         container.appScope.launch {
-            if (kind != ProviderKind.FAKE_DEMO && apiKey.isNotBlank()) {
-                container.keyVault.saveKey(container.keyVault.slotFor(kind), apiKey)
+            val cleanKey = apiKey.trim()
+            val hadKey = container.keyVault.hasKey(container.keyVault.slotFor(kind))
+            if (kind != ProviderKind.FAKE_DEMO && cleanKey.isNotEmpty()) {
+                container.keyVault.saveKey(container.keyVault.slotFor(kind), cleanKey)
             }
-            container.settingsStore.updateProvider(kind, baseUrl, model, visionEnabled)
+            val effectiveModel = model.trim().ifBlank { kind.defaultModel }
+            val effectiveUrl = baseUrl.trim().ifBlank { kind.defaultBaseUrl }
+            container.settingsStore.updateProvider(kind, effectiveUrl, effectiveModel, visionEnabled)
             val host = container.settingsStore.current().toProviderConfig("").targetHost()
             container.settingsStore.toggleAllowedInsecureHost(host, allowInsecureHttpHost)
+            _savedKeyPreviews.value = container.keyVault.allMaskedPreviews()
+
+            val msg = when {
+                kind == ProviderKind.FAKE_DEMO -> "Switched to Offline Demo mode."
+                cleanKey.isNotEmpty() && hadKey -> "Updated ${kind.displayName} key (${_savedKeyPreviews.value[kind]}) and model $effectiveModel."
+                cleanKey.isNotEmpty() -> "Saved ${kind.displayName} key (${_savedKeyPreviews.value[kind]}) and model $effectiveModel."
+                hadKey -> "Saved ${kind.displayName} model $effectiveModel (keeping stored key)."
+                else -> "Saved ${kind.displayName} model $effectiveModel (enter an API key to run live tasks)."
+            }
+            _settingsFeedback.value = SettingsFeedback(message = msg, isError = false)
+        }
+    }
+
+    fun deleteKeyForProvider(kind: ProviderKind) {
+        container.keyVault.deleteKey(kind)
+        _savedKeyPreviews.value = container.keyVault.allMaskedPreviews()
+        _settingsFeedback.value = SettingsFeedback(
+            message = "Removed saved API key for ${kind.displayName}.",
+            isError = false,
+        )
+    }
+
+    fun fetchModelsForProvider(
+        kind: ProviderKind,
+        baseUrl: String,
+        apiKeyInput: String,
+    ) {
+        container.appScope.launch {
+            _modelFetchState.value = ModelFetchState(running = true, message = "Fetching ${kind.displayName} models…")
+            val settings = container.settingsStore.current()
+            val effectiveKey = apiKeyInput.trim().ifBlank { readKey(kind) }
+            val cfg = settings.toProviderConfig(effectiveKey).copy(
+                kind = kind,
+                baseUrl = baseUrl.trim().ifBlank { kind.defaultBaseUrl },
+            )
+            val res = ModelDiscoveryClient.fetchModels(cfg)
+            res.fold(
+                onSuccess = { models ->
+                    _discoveredModels.value = _discoveredModels.value + (kind to models)
+                    _modelFetchState.value = ModelFetchState(
+                        running = false,
+                        message = if (models.isEmpty()) "No chat models returned; using presets." else "Loaded ${models.size} live models.",
+                        isError = false,
+                    )
+                },
+                onFailure = { err ->
+                    val msg = (err as? ProviderException)?.plainUserGuidance() ?: (err.message ?: "Failed to load models")
+                    _modelFetchState.value = ModelFetchState(running = false, message = msg, isError = true)
+                },
+            )
         }
     }
 
@@ -158,13 +250,14 @@ class FreefallUiController(
         visionEnabled: Boolean,
     ) {
         container.appScope.launch {
-            _testState.value = ConnectionTestState(running = true, message = "Testing $model…")
+            val effectiveModel = model.trim().ifBlank { kind.defaultModel }
+            _testState.value = ConnectionTestState(running = true, message = "Testing $effectiveModel…")
             val settings = container.settingsStore.current()
-            val effectiveKey = apiKey.ifBlank { readKey(kind) }
+            val effectiveKey = apiKey.trim().ifBlank { readKey(kind) }
             val cfg = settings.toProviderConfig(effectiveKey).copy(
                 kind = kind,
-                baseUrl = baseUrl.ifBlank { kind.defaultBaseUrl },
-                model = model.ifBlank { kind.defaultModel },
+                baseUrl = baseUrl.trim().ifBlank { kind.defaultBaseUrl },
+                model = effectiveModel,
                 visionEnabled = visionEnabled,
             )
             val provider = ProviderFactory.create(cfg)
@@ -172,17 +265,24 @@ class FreefallUiController(
             _testState.value = res.fold(
                 onSuccess = { ms -> ConnectionTestState(running = false, success = true, message = "Connected (${ms} ms)") },
                 onFailure = { err ->
-                    val msg = (err as? com.freefall.android.model.ProviderException)?.plainUserGuidance()
-                        ?: (err.message ?: "Connection failed")
+                    val msg = (err as? ProviderException)?.plainUserGuidance() ?: (err.message ?: "Connection failed")
                     ConnectionTestState(running = false, success = false, message = msg)
                 },
             )
         }
     }
 
-    fun saveVoiceConfig(mode: VoiceRecognitionMode, sttUrl: String, sttModel: String, ttsEnabled: Boolean) {
+    fun saveVoiceConfig(
+        mode: VoiceRecognitionMode,
+        sttUrl: String,
+        sttModel: String,
+        ttsEnabled: Boolean,
+        liveAutoSpeak: Boolean,
+    ) {
         container.appScope.launch {
             container.settingsStore.updateVoice(mode, sttUrl, sttModel, ttsEnabled)
+            container.settingsStore.setLiveAutoSpeak(liveAutoSpeak)
+            _settingsFeedback.value = SettingsFeedback(message = "Saved voice & Live settings.", isError = false)
         }
     }
 
@@ -195,7 +295,10 @@ class FreefallUiController(
     }
 
     fun revokeHostConsents() {
-        container.appScope.launch { container.settingsStore.revokeAllHostConsent() }
+        container.appScope.launch {
+            container.settingsStore.revokeAllHostConsent()
+            _settingsFeedback.value = SettingsFeedback(message = "Cleared consented model hosts.", isError = false)
+        }
     }
 
     fun addAppNote(pkg: String, note: String) {
@@ -207,11 +310,52 @@ class FreefallUiController(
     }
 
     fun saveRoutine(title: String, commandText: String) {
-        container.appScope.launch { container.historyStore.saveRoutine(title, commandText) }
+        upsertRoutine(null, title, commandText, hour = null, minute = null, daysOfWeek = emptySet(), enabled = true)
+    }
+
+    fun upsertRoutine(
+        id: String?,
+        title: String,
+        commandText: String,
+        hour: Int?,
+        minute: Int?,
+        daysOfWeek: Set<Int>,
+        enabled: Boolean,
+    ) {
+        container.appScope.launch {
+            val saved = container.historyStore.upsertRoutine(
+                id = id,
+                title = title,
+                commandText = commandText,
+                hour = hour,
+                minute = minute,
+                daysOfWeek = daysOfWeek,
+                enabled = enabled,
+            ) ?: return@launch
+            if (saved.enabled && saved.hour != null && saved.minute != null) {
+                container.routineAlarmScheduler.scheduleRoutine(saved)
+            } else {
+                container.routineAlarmScheduler.cancelRoutine(saved.id)
+            }
+        }
+    }
+
+    fun toggleRoutine(id: String, enabled: Boolean) {
+        container.appScope.launch {
+            val updated = container.historyStore.setRoutineEnabled(id, enabled) ?: return@launch
+            if (updated.enabled && updated.hour != null && updated.minute != null) {
+                container.routineAlarmScheduler.scheduleRoutine(updated)
+            } else {
+                container.routineAlarmScheduler.cancelRoutine(updated.id)
+            }
+        }
     }
 
     fun deleteRoutine(id: String) {
-        container.appScope.launch { container.historyStore.deleteRoutine(id) }
+        container.appScope.launch {
+            container.routineAlarmScheduler.cancelRoutine(id)
+            container.historyStore.deleteRoutine(id)
+        }
     }
 
     fun clearHistory() {
@@ -220,6 +364,8 @@ class FreefallUiController(
 
     fun clearAllKeys() {
         container.keyVault.clearAll()
+        _savedKeyPreviews.value = container.keyVault.allMaskedPreviews()
+        _settingsFeedback.value = SettingsFeedback(message = "Deleted all stored API keys.", isError = false)
     }
 
     fun acceptAccessibilityDisclosure() {

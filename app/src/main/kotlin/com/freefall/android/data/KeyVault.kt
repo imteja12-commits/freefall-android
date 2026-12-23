@@ -112,7 +112,25 @@ class KeyVault(context: Context) {
         }.getOrDefault("")
     }
 
+    fun deleteKey(slot: String) {
+        fileFor(slot).delete()
+    }
+
+    fun deleteKey(kind: ProviderKind) {
+        deleteKey(slotFor(kind))
+    }
+
     fun hasKey(slot: String): Boolean = readKey(slot).isNotBlank()
+
+    fun maskedPreview(kind: ProviderKind): String {
+        if (kind == ProviderKind.FAKE_DEMO) return "Built-in"
+        val key = readKey(slotFor(kind)).trim()
+        if (key.isEmpty()) return ""
+        return if (key.length >= 8) "••••${key.takeLast(4)}" else "Saved"
+    }
+
+    fun allMaskedPreviews(): Map<ProviderKind, String> =
+        ProviderKind.entries.associateWith { maskedPreview(it) }
 
     fun clearAll() {
         vaultDir.listFiles()?.forEach { it.delete() }
@@ -120,6 +138,7 @@ class KeyVault(context: Context) {
 
     fun slotFor(kind: ProviderKind): String = when (kind) {
         ProviderKind.OPENAI_COMPATIBLE -> "provider_openai"
+        ProviderKind.GROQ -> "provider_groq"
         ProviderKind.ANTHROPIC -> "provider_anthropic"
         ProviderKind.GEMINI -> "provider_gemini"
         ProviderKind.FAKE_DEMO -> "provider_demo"

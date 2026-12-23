@@ -17,15 +17,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -33,10 +37,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -73,6 +78,12 @@ class MainActivity : ComponentActivity() {
                         val uri = Uri.parse("package:$packageName")
                         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, uri))
                     },
+                    onOpenExactAlarmSettings = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            val uri = Uri.parse("package:$packageName")
+                            startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, uri))
+                        }
+                    },
                     onOpenBatterySettings = {
                         startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                     },
@@ -88,15 +99,21 @@ fun FreefallAppRoot(
     controller: FreefallUiController,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit = {},
     onOpenBatterySettings: () -> Unit,
 ) {
     val settings by controller.settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings())
     val agentState by controller.agentStateFlow.collectAsStateWithLifecycle()
+    val liveState by controller.liveStateFlow.collectAsStateWithLifecycle()
     val axState by controller.accessibilityStateFlow.collectAsStateWithLifecycle()
     val speechState by controller.speechStateFlow.collectAsStateWithLifecycle()
     val extras by controller.extrasFlow.collectAsStateWithLifecycle()
     val permissions by controller.permissions.collectAsStateWithLifecycle()
+    val savedKeyPreviews by controller.savedKeyPreviews.collectAsStateWithLifecycle()
+    val discoveredModels by controller.discoveredModels.collectAsStateWithLifecycle()
+    val modelFetchState by controller.modelFetchState.collectAsStateWithLifecycle()
     val testState by controller.testState.collectAsStateWithLifecycle()
+    val settingsFeedback by controller.settingsFeedback.collectAsStateWithLifecycle()
     val pendingConsentTask by controller.pendingConsentTask.collectAsStateWithLifecycle()
 
     var currentScreen by rememberSaveable { mutableStateOf<AppScreen?>(null) }
@@ -134,13 +151,39 @@ fun FreefallAppRoot(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        when (activeScreen) {
-                            AppScreen.HOME -> "Freefall"
-                            AppScreen.SETTINGS -> "Settings"
-                            AppScreen.SETUP -> "Setup"
-                        },
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_skyfall_mark),
+                            contentDescription = null,
+                            modifier = Modifier.size(26.dp),
+                        )
+                        Text(
+                            when (activeScreen) {
+                                AppScreen.HOME -> "Skyfall"
+                                AppScreen.SETTINGS -> "Settings"
+                                AppScreen.SETUP -> "Setup"
+                            },
+                        )
+                    }
+                },
+                actions = {
+                    if (liveState.active) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.padding(end = 12.dp),
+                        ) {
+                            Text(
+                                text = "LIVE",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 },
             )
         },
@@ -149,21 +192,39 @@ fun FreefallAppRoot(
                 NavigationBarItem(
                     selected = activeScreen == AppScreen.HOME,
                     onClick = { currentScreen = AppScreen.HOME },
-                    icon = { Text("H") },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_tab_live),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
                     label = { Text("Home") },
                     modifier = Modifier.semantics { contentDescription = "Home screen" },
                 )
                 NavigationBarItem(
                     selected = activeScreen == AppScreen.SETTINGS,
                     onClick = { currentScreen = AppScreen.SETTINGS },
-                    icon = { Text("S") },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_tab_settings),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
                     label = { Text("Settings") },
                     modifier = Modifier.semantics { contentDescription = "Settings screen" },
                 )
                 NavigationBarItem(
                     selected = activeScreen == AppScreen.SETUP,
                     onClick = { currentScreen = AppScreen.SETUP },
-                    icon = { Text("+") },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_tab_setup),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
                     label = { Text("Setup") },
                     modifier = Modifier.semantics { contentDescription = "Setup screen" },
                 )
@@ -174,14 +235,23 @@ fun FreefallAppRoot(
         when (activeScreen) {
             AppScreen.HOME -> HomeScreen(
                 agentState = agentState,
+                liveState = liveState,
                 accessibilityState = axState,
                 speechState = speechState,
                 settings = settings,
                 extras = extras,
+                permissions = permissions,
                 pendingConsentTask = pendingConsentTask,
                 onModeSelected = controller::setMode,
                 onSubmitTask = controller::submitTaskText,
                 onStop = controller::stopAgent,
+                onToggleLive = {
+                    if (liveState.active || permissions.microphoneEnabled) {
+                        controller.toggleLiveMode()
+                    } else {
+                        micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
                 onStartVoiceHold = {
                     if (permissions.microphoneEnabled) {
                         controller.startVoiceHold()
@@ -194,10 +264,13 @@ fun FreefallAppRoot(
                 onOpenSetup = { currentScreen = AppScreen.SETUP },
                 onOpenSettings = { currentScreen = AppScreen.SETTINGS },
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                 onRefreshTree = controller::refreshElementTree,
                 onConfirmConsent = { controller.confirmHostConsentAndRun(settings) },
                 onDismissConsent = controller::dismissConsentPrompt,
-                onSaveRoutine = controller::saveRoutine,
+                onUpsertRoutine = controller::upsertRoutine,
+                onToggleRoutine = controller::toggleRoutine,
+                onDeleteRoutine = controller::deleteRoutine,
                 modifier = mod,
             )
             AppScreen.SETTINGS -> SettingsScreen(
@@ -205,8 +278,14 @@ fun FreefallAppRoot(
                 extras = extras,
                 permissions = permissions,
                 initialApiKey = controller::readKey,
+                savedKeyPreviews = savedKeyPreviews,
+                discoveredModels = discoveredModels,
+                modelFetchState = modelFetchState,
                 testState = testState,
+                saveFeedback = settingsFeedback,
                 onSaveModel = controller::saveModelConfig,
+                onDeleteProviderKey = controller::deleteKeyForProvider,
+                onFetchModels = controller::fetchModelsForProvider,
                 onTestModel = controller::testModelConnection,
                 onSaveVoice = controller::saveVoiceConfig,
                 onAddBlockedPackage = controller::addBlockedPackage,
@@ -222,9 +301,11 @@ fun FreefallAppRoot(
                 settings = settings,
                 permissions = permissions,
                 initialApiKey = controller::readKey,
+                savedKeyPreviews = savedKeyPreviews,
                 onAcceptDisclosure = controller::acceptAccessibilityDisclosure,
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                 onOpenOverlaySettings = onOpenOverlaySettings,
+                onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                 onRequestNotifications = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

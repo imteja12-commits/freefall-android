@@ -75,7 +75,7 @@ class FakeProvider(
 
 object ProviderFactory {
     fun create(config: ProviderConfig): ModelProvider = when (config.kind) {
-        ProviderKind.OPENAI_COMPATIBLE -> OpenAiCompatibleProvider(config)
+        ProviderKind.OPENAI_COMPATIBLE, ProviderKind.GROQ -> OpenAiCompatibleProvider(config)
         ProviderKind.ANTHROPIC -> AnthropicProvider(config)
         ProviderKind.GEMINI -> GeminiProvider(config)
         ProviderKind.FAKE_DEMO -> FakeProvider()

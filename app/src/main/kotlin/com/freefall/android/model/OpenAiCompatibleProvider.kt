@@ -31,16 +31,15 @@ class OpenAiCompatibleProvider(
     private val modelId = config.effectiveModel()
     private val baseUrl = config.effectiveBaseUrl()
 
-    override val name: String = "openai-compatible:$modelId"
-    override val supportsVision: Boolean = config.visionEnabled
-    override val coordinateSpace: CoordinateSpace = coordinateSpaceForModel(modelId, ProviderKind.OPENAI_COMPATIBLE)
+    override val name: String = if (config.kind == ProviderKind.GROQ) "groq:$modelId" else "openai-compatible:$modelId"
+    override val supportsVision: Boolean = config.visionEnabled && ModelCatalog.isLikelyVisionCapable(config.kind, modelId)
+    override val coordinateSpace: CoordinateSpace = coordinateSpaceForModel(modelId, config.kind)
 
     override fun stream(
         messages: List<ChatMessage>,
         imageJpeg: ByteArray?,
         maxTokens: Int,
     ): Flow<StreamChunk> = flow {
-        val body = buildPayloadJson(messages, imageJpeg, maxTokens)
         val headers = buildMap {
             put("Content-Type", "application/json")
             if (config.apiKey.isNotBlank()) {
@@ -48,28 +47,46 @@ class OpenAiCompatibleProvider(
             }
         }
         val endpoint = "$baseUrl/chat/completions"
-        var offset = 0
-        HttpClientFactory.streamSseJson(
-            url = endpoint,
-            headers = headers,
-            jsonBody = body,
-            allowedInsecureHosts = config.allowedInsecureHosts,
-            secretForRedaction = config.apiKey,
-        ).collect { rawEvent ->
-            val obj = runCatching { json.parseToJsonElement(rawEvent).jsonObject }.getOrNull() ?: return@collect
-            obj["error"]?.let { errEl ->
-                val msg = (errEl as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: errEl.toString()
-                throw ProviderException(message = "Provider error: $msg")
-            }
-            val choices = (obj["choices"] as? JsonArray) ?: return@collect
-            for (choiceEl in choices) {
-                val choiceObj = choiceEl as? JsonObject ?: continue
-                val deltaObj = choiceObj["delta"] as? JsonObject ?: continue
-                val text = deltaObj["content"]?.jsonPrimitive?.contentOrNull
-                if (!text.isNullOrEmpty()) {
-                    emit(StreamChunk(text = text, offset = offset, attempt = 0))
-                    offset += text.length
+        var allowImageThisTry = imageJpeg != null && supportsVision
+        var retriedWithoutImage = false
+        while (true) {
+            var offset = 0
+            val body = buildPayloadJson(messages, if (allowImageThisTry) imageJpeg else null, maxTokens)
+            try {
+                HttpClientFactory.streamSseJson(
+                    url = endpoint,
+                    headers = headers,
+                    jsonBody = body,
+                    allowedInsecureHosts = config.allowedInsecureHosts,
+                    secretForRedaction = config.apiKey,
+                ).collect { rawEvent ->
+                    val obj = runCatching { json.parseToJsonElement(rawEvent).jsonObject }.getOrNull() ?: return@collect
+                    obj["error"]?.let { errEl ->
+                        val msg = (errEl as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: errEl.toString()
+                        throw ProviderException(message = "Provider error: $msg")
+                    }
+                    val choices = (obj["choices"] as? JsonArray) ?: return@collect
+                    for (choiceEl in choices) {
+                        val choiceObj = choiceEl as? JsonObject ?: continue
+                        val deltaObj = choiceObj["delta"] as? JsonObject ?: continue
+                        val text = deltaObj["content"]?.jsonPrimitive?.contentOrNull
+                        if (!text.isNullOrEmpty()) {
+                            emit(StreamChunk(text = text, offset = offset, attempt = 0))
+                            offset += text.length
+                        }
+                    }
                 }
+                return@flow
+            } catch (pe: ProviderException) {
+                val msgLower = pe.message.orEmpty().lowercase()
+                val looksLikeUnsupportedImage = allowImageThisTry && !retriedWithoutImage && pe.statusCode == 400 &&
+                    (listOf("image", "vision", "multimodal", "content").any { it in msgLower })
+                if (looksLikeUnsupportedImage) {
+                    allowImageThisTry = false
+                    retriedWithoutImage = true
+                    continue
+                }
+                throw pe
             }
         }
     }

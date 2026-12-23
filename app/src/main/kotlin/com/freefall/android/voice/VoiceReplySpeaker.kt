@@ -7,13 +7,21 @@
 package com.freefall.android.voice
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Optional TextToSpeech speaker (off by default). Initialized lazily only when enabled.
+ * Optional TextToSpeech speaker initialized lazily when spoken replies or Live Mode are used.
  */
 class VoiceReplySpeaker(private val context: Context) {
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val callbacks = ConcurrentHashMap<String, () -> Unit>()
 
     @Volatile
     private var tts: TextToSpeech? = null
@@ -21,24 +29,65 @@ class VoiceReplySpeaker(private val context: Context) {
     @Volatile
     private var ready: Boolean = false
 
-    fun speak(text: String) {
+    fun speak(text: String, onDone: (() -> Unit)? = null) {
         val clean = text.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty()) {
+            onDone?.invoke()
+            return
+        }
+        val utteranceId = "sf_${UUID.randomUUID()}"
+        if (onDone != null) {
+            callbacks[utteranceId] = onDone
+        }
         val instance = tts
         if (instance == null) {
             tts = TextToSpeech(context.applicationContext) { status ->
                 ready = status == TextToSpeech.SUCCESS
                 if (ready) {
-                    tts?.language = Locale.getDefault()
-                    tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ff_say")
+                    val engine = tts
+                    engine?.language = Locale.getDefault()
+                    engine?.setOnUtteranceProgressListener(progressListener)
+                    val res = engine?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                    if (res != TextToSpeech.SUCCESS) {
+                        callbacks.remove(utteranceId)?.let { cb -> mainHandler.post { cb() } }
+                    }
+                } else {
+                    callbacks.remove(utteranceId)?.let { cb -> mainHandler.post { cb() } }
                 }
             }
         } else if (ready) {
-            instance.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ff_say")
+            instance.setOnUtteranceProgressListener(progressListener)
+            val res = instance.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            if (res != TextToSpeech.SUCCESS) {
+                callbacks.remove(utteranceId)?.let { cb -> mainHandler.post { cb() } }
+            }
+        } else {
+            callbacks.remove(utteranceId)?.let { cb -> mainHandler.post { cb() } }
+        }
+    }
+
+    private val progressListener = object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) = Unit
+
+        override fun onDone(utteranceId: String?) {
+            val cb = utteranceId?.let { callbacks.remove(it) } ?: return
+            mainHandler.post { cb() }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onError(utteranceId: String?) {
+            val cb = utteranceId?.let { callbacks.remove(it) } ?: return
+            mainHandler.post { cb() }
+        }
+
+        override fun onError(utteranceId: String?, errorCode: Int) {
+            val cb = utteranceId?.let { callbacks.remove(it) } ?: return
+            mainHandler.post { cb() }
         }
     }
 
     fun stop() {
+        callbacks.clear()
         try {
             tts?.stop()
         } catch (_: Throwable) {
@@ -47,6 +96,7 @@ class VoiceReplySpeaker(private val context: Context) {
 
     fun shutdown() {
         ready = false
+        callbacks.clear()
         try {
             tts?.stop()
             tts?.shutdown()

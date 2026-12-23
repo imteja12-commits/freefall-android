@@ -14,12 +14,15 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.freefall.android.agent.AgentStatus
@@ -27,19 +30,21 @@ import com.freefall.android.device.Bounds
 import kotlin.math.abs
 
 /**
- * 56 dp plain-View floating bubble with 6 status states, hold-to-talk, and drag-to-move.
+ * 56 dp plain-View floating Skyfall bubble supporting tap-to-type, hold-to-talk, and drag.
  */
 @SuppressLint("ViewConstructor")
 class FloatingBubbleView(
     context: Context,
     private val onHoldTalkStart: () -> Unit,
     private val onHoldTalkEnd: () -> Unit,
+    private val onTapIdle: () -> Unit = {},
     private val onTapWhileActive: () -> Unit,
     private val onDragDelta: (dx: Int, dy: Int) -> Unit,
     private val onDragEnd: () -> Unit,
 ) : TextView(context) {
 
     private var currentStatus: AgentStatus = AgentStatus.IDLE
+    private var liveVoiceActive: Boolean = false
     private val bgDrawable = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
     }
@@ -58,59 +63,68 @@ class FloatingBubbleView(
         width = sizePx
         height = sizePx
         gravity = Gravity.CENTER
-        textSize = 13f
+        textSize = 12f
         typeface = Typeface.DEFAULT_BOLD
         background = bgDrawable
         isFocusable = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        applyStatus(AgentStatus.IDLE)
+        applyStatus(AgentStatus.IDLE, isLive = false)
     }
 
-    fun applyStatus(status: AgentStatus) {
+    fun applyStatus(status: AgentStatus, isLive: Boolean = false) {
         currentStatus = status
+        liveVoiceActive = isLive
         val strokePx = OverlayPalette.dp(context, 2)
         when (status) {
             AgentStatus.IDLE -> {
-                bgDrawable.setColor(OverlayPalette.bubbleIdleFill(context))
-                bgDrawable.setStroke(strokePx, OverlayPalette.ACCENT)
-                setTextColor(OverlayPalette.ACCENT)
-                text = "FF"
-                contentDescription = "Freefall bubble idle. Hold to speak."
+                if (isLive) {
+                    bgDrawable.setColor(OverlayPalette.ACCENT)
+                    bgDrawable.setStroke(strokePx, Color.WHITE)
+                    setTextColor(Color.WHITE)
+                    text = "LIVE"
+                    contentDescription = "Skyfall Live active. Tap to type or stop."
+                } else {
+                    bgDrawable.setColor(OverlayPalette.bubbleIdleFill(context))
+                    bgDrawable.setStroke(strokePx, OverlayPalette.ACCENT)
+                    setTextColor(OverlayPalette.ACCENT)
+                    text = "SF"
+                    contentDescription = "Skyfall bubble idle. Tap to type or hold to speak."
+                }
             }
             AgentStatus.LISTENING -> {
                 bgDrawable.setColor(OverlayPalette.ACCENT)
                 bgDrawable.setStroke(strokePx, Color.WHITE)
                 setTextColor(Color.WHITE)
                 text = "MIC"
-                contentDescription = "Freefall listening. Release to finish speaking."
+                contentDescription = "Skyfall listening. Release or speak command."
             }
             AgentStatus.THINKING -> {
                 bgDrawable.setColor(OverlayPalette.cardBackground(context))
                 bgDrawable.setStroke(strokePx, OverlayPalette.ACCENT)
                 setTextColor(OverlayPalette.ACCENT)
                 text = "..."
-                contentDescription = "Freefall thinking. Tap to stop."
+                contentDescription = "Skyfall thinking. Tap to stop."
             }
             AgentStatus.ACTING, AgentStatus.WAITING_CONFIRMATION -> {
                 bgDrawable.setColor(OverlayPalette.ACCENT)
                 bgDrawable.setStroke(strokePx, OverlayPalette.cardStroke(context))
                 setTextColor(Color.WHITE)
                 text = "ACT"
-                contentDescription = "Freefall acting. Tap to stop."
+                contentDescription = "Skyfall acting. Tap to stop."
             }
             AgentStatus.PAUSED -> {
                 bgDrawable.setColor(OverlayPalette.cardBackground(context))
                 bgDrawable.setStroke(strokePx, OverlayPalette.PAUSED_AMBER)
                 setTextColor(OverlayPalette.PAUSED_AMBER)
                 text = "II"
-                contentDescription = "Freefall paused. Hold to speak."
+                contentDescription = "Skyfall paused. Tap to type or hold to speak."
             }
             AgentStatus.ERROR -> {
                 bgDrawable.setColor(OverlayPalette.cardBackground(context))
                 bgDrawable.setStroke(strokePx, OverlayPalette.ERROR_RED)
                 setTextColor(OverlayPalette.ERROR_RED)
                 text = "!"
-                contentDescription = "Freefall error. Hold to try again."
+                contentDescription = "Skyfall error. Tap to open command bar."
             }
         }
     }
@@ -126,7 +140,7 @@ class FloatingBubbleView(
                 dragging = false
                 holdingTalk = false
 
-                if (currentStatus == AgentStatus.IDLE || currentStatus == AgentStatus.PAUSED || currentStatus == AgentStatus.ERROR) {
+                if (!liveVoiceActive && (currentStatus == AgentStatus.IDLE || currentStatus == AgentStatus.PAUSED || currentStatus == AgentStatus.ERROR)) {
                     val runnable = Runnable {
                         if (!dragging) {
                             holdingTalk = true
@@ -134,7 +148,7 @@ class FloatingBubbleView(
                         }
                     }
                     holdRunnable = runnable
-                    postDelayed(runnable, 140L)
+                    postDelayed(runnable, 220L)
                 }
                 return true
             }
@@ -164,8 +178,10 @@ class FloatingBubbleView(
                 } else if (dragging) {
                     dragging = false
                     onDragEnd()
-                } else if (currentStatus == AgentStatus.THINKING || currentStatus == AgentStatus.ACTING) {
+                } else if (currentStatus == AgentStatus.THINKING || currentStatus == AgentStatus.ACTING || currentStatus == AgentStatus.LISTENING) {
                     onTapWhileActive()
+                } else {
+                    onTapIdle()
                 }
                 return true
             }
@@ -175,7 +191,168 @@ class FloatingBubbleView(
 }
 
 /**
- * Compact plain-View step card with a large 48 dp Stop button.
+ * Floating "Type & Go Live" quick command bar shown over any app when tapping the Skyfall bubble.
+ */
+@SuppressLint("ViewConstructor")
+class QuickCommandOverlayView(
+    context: Context,
+    private val onSubmitText: (String) -> Unit,
+    private val onToggleLive: () -> Unit,
+    private val onOpenApp: () -> Unit,
+    private val onClose: () -> Unit,
+) : LinearLayout(context) {
+
+    private val inputField: EditText
+    private val liveButton: Button
+    private val cardBg = GradientDrawable()
+
+    init {
+        orientation = VERTICAL
+        val pad = OverlayPalette.dp(context, 16)
+        setPadding(pad, pad, pad, pad)
+        cardBg.cornerRadius = OverlayPalette.dpF(context, 20f)
+        cardBg.setColor(OverlayPalette.cardBackground(context))
+        cardBg.setStroke(OverlayPalette.dp(context, 1), OverlayPalette.cardStroke(context))
+        background = cardBg
+
+        val headerRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val title = TextView(context).apply {
+            text = "Skyfall Live Command"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(OverlayPalette.ACCENT)
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val openAppBtn = Button(context).apply {
+            text = "App"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(OverlayPalette.textPrimary(context))
+            background = GradientDrawable().apply {
+                cornerRadius = OverlayPalette.dpF(context, 10f)
+                setColor(OverlayPalette.cancelButtonBg(context))
+            }
+            minHeight = OverlayPalette.dp(context, 48)
+            setPadding(OverlayPalette.dp(context, 12), 0, OverlayPalette.dp(context, 12), 0)
+            contentDescription = "Open Skyfall app"
+            setOnClickListener { onOpenApp() }
+        }
+        val closeBtn = Button(context).apply {
+            text = "Close"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(OverlayPalette.textPrimary(context))
+            background = GradientDrawable().apply {
+                cornerRadius = OverlayPalette.dpF(context, 10f)
+                setColor(OverlayPalette.cancelButtonBg(context))
+            }
+            minHeight = OverlayPalette.dp(context, 48)
+            setPadding(OverlayPalette.dp(context, 12), 0, OverlayPalette.dp(context, 12), 0)
+            contentDescription = "Close command bar"
+            setOnClickListener { onClose() }
+        }
+        headerRow.addView(title)
+        headerRow.addView(openAppBtn, LayoutParams(LayoutParams.WRAP_CONTENT, OverlayPalette.dp(context, 48)).apply {
+            marginEnd = OverlayPalette.dp(context, 8)
+        })
+        headerRow.addView(closeBtn, LayoutParams(LayoutParams.WRAP_CONTENT, OverlayPalette.dp(context, 48)))
+
+        inputField = EditText(context).apply {
+            hint = "Type a command for this screen…"
+            textSize = 15f
+            setTextColor(OverlayPalette.textPrimary(context))
+            setHintTextColor(OverlayPalette.textSecondary(context))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            minHeight = OverlayPalette.dp(context, 48)
+            setPadding(
+                OverlayPalette.dp(context, 14),
+                OverlayPalette.dp(context, 10),
+                OverlayPalette.dp(context, 14),
+                OverlayPalette.dp(context, 10),
+            )
+            background = GradientDrawable().apply {
+                cornerRadius = OverlayPalette.dpF(context, 12f)
+                setColor(OverlayPalette.cancelButtonBg(context))
+                setStroke(OverlayPalette.dp(context, 1), OverlayPalette.cardStroke(context))
+            }
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEND) {
+                    submitCurrent()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        val actionsRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        liveButton = Button(context).apply {
+            text = "Go Live"
+            isAllCaps = false
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(OverlayPalette.textPrimary(context))
+            background = GradientDrawable().apply {
+                cornerRadius = OverlayPalette.dpF(context, 12f)
+                setColor(OverlayPalette.cancelButtonBg(context))
+            }
+            minHeight = OverlayPalette.dp(context, 48)
+            contentDescription = "Toggle Live Voice Mode"
+            setOnClickListener { onToggleLive() }
+        }
+        val runButton = Button(context).apply {
+            text = "Run Command"
+            isAllCaps = false
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                cornerRadius = OverlayPalette.dpF(context, 12f)
+                setColor(OverlayPalette.ACCENT)
+            }
+            minHeight = OverlayPalette.dp(context, 48)
+            contentDescription = "Run typed command"
+            setOnClickListener { submitCurrent() }
+        }
+        actionsRow.addView(liveButton, LayoutParams(0, OverlayPalette.dp(context, 48), 1f).apply {
+            marginEnd = OverlayPalette.dp(context, 10)
+        })
+        actionsRow.addView(runButton, LayoutParams(0, OverlayPalette.dp(context, 48), 1f))
+
+        addView(headerRow)
+        addView(inputField, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = OverlayPalette.dp(context, 12)
+        })
+        addView(actionsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = OverlayPalette.dp(context, 12)
+        })
+    }
+
+    private fun submitCurrent() {
+        val text = inputField.text?.toString()?.trim().orEmpty()
+        if (text.isNotEmpty()) {
+            inputField.setText("")
+            onSubmitText(text)
+        }
+    }
+
+    fun updateLiveState(isLive: Boolean) {
+        liveButton.text = if (isLive) "End Live" else "Go Live"
+        val bg = liveButton.background as? GradientDrawable
+        bg?.setColor(if (isLive) OverlayPalette.ACCENT else OverlayPalette.cancelButtonBg(context))
+        liveButton.setTextColor(if (isLive) Color.WHITE else OverlayPalette.textPrimary(context))
+    }
+}
+
+/**
+ * Compact plain-View step card with breathable spacing and a 48 dp Stop button.
  */
 @SuppressLint("ViewConstructor")
 class StepCardView(
@@ -191,11 +368,11 @@ class StepCardView(
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        val padH = OverlayPalette.dp(context, 14)
-        val padV = OverlayPalette.dp(context, 10)
+        val padH = OverlayPalette.dp(context, 16)
+        val padV = OverlayPalette.dp(context, 14)
         setPadding(padH, padV, padH, padV)
 
-        cardBg.cornerRadius = OverlayPalette.dpF(context, 16f)
+        cardBg.cornerRadius = OverlayPalette.dpF(context, 18f)
         cardBg.setColor(OverlayPalette.cardBackground(context))
         cardBg.setStroke(OverlayPalette.dp(context, 1), OverlayPalette.cardStroke(context))
         background = cardBg
@@ -213,12 +390,15 @@ class StepCardView(
         }
         detailView = TextView(context).apply {
             textSize = 14f
+            setLineSpacing(OverlayPalette.dpF(context, 2f), 1.15f)
             setTextColor(OverlayPalette.textPrimary(context))
-            maxLines = 2
+            maxLines = 3
             ellipsize = TextUtils.TruncateAt.END
         }
         textColumn.addView(titleView)
-        textColumn.addView(detailView)
+        textColumn.addView(detailView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = OverlayPalette.dp(context, 4)
+        })
 
         val stopBg = GradientDrawable().apply {
             cornerRadius = OverlayPalette.dpF(context, 12f)
@@ -232,9 +412,9 @@ class StepCardView(
             setTextColor(Color.WHITE)
             background = stopBg
             minHeight = OverlayPalette.dp(context, 48)
-            minWidth = OverlayPalette.dp(context, 76)
-            setPadding(OverlayPalette.dp(context, 14), 0, OverlayPalette.dp(context, 14), 0)
-            contentDescription = "Stop Freefall agent"
+            minWidth = OverlayPalette.dp(context, 80)
+            setPadding(OverlayPalette.dp(context, 16), 0, OverlayPalette.dp(context, 16), 0)
+            contentDescription = "Stop Skyfall agent"
             setOnClickListener { onStopClicked() }
         }
 
@@ -242,7 +422,7 @@ class StepCardView(
         addView(
             stopButton,
             LayoutParams(LayoutParams.WRAP_CONTENT, OverlayPalette.dp(context, 48)).apply {
-                marginStart = OverlayPalette.dp(context, 10)
+                marginStart = OverlayPalette.dp(context, 14)
             },
         )
     }
@@ -258,7 +438,7 @@ class StepCardView(
 }
 
 /**
- * Plain-View confirmation card with 48 dp Cancel and Allow touch targets.
+ * Plain-View confirmation card with breathable spacing and 48 dp Cancel and Allow touch targets.
  */
 @SuppressLint("ViewConstructor")
 class ConfirmCardView(
@@ -273,7 +453,7 @@ class ConfirmCardView(
 
     init {
         orientation = VERTICAL
-        val pad = OverlayPalette.dp(context, 16)
+        val pad = OverlayPalette.dp(context, 18)
         setPadding(pad, pad, pad, pad)
         cardBg.cornerRadius = OverlayPalette.dpF(context, 18f)
         cardBg.setColor(OverlayPalette.cardBackground(context))
@@ -289,14 +469,16 @@ class ConfirmCardView(
         actionView = TextView(context).apply {
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
+            setLineSpacing(OverlayPalette.dpF(context, 2f), 1.15f)
             setTextColor(OverlayPalette.textPrimary(context))
             maxLines = 3
             ellipsize = TextUtils.TruncateAt.END
         }
         reasonView = TextView(context).apply {
             textSize = 13f
+            setLineSpacing(OverlayPalette.dpF(context, 2f), 1.15f)
             setTextColor(OverlayPalette.textSecondary(context))
-            maxLines = 2
+            maxLines = 3
             ellipsize = TextUtils.TruncateAt.END
         }
 
@@ -336,7 +518,7 @@ class ConfirmCardView(
         buttonRow.addView(
             cancelBtn,
             LayoutParams(0, OverlayPalette.dp(context, 48), 1f).apply {
-                marginEnd = OverlayPalette.dp(context, 8)
+                marginEnd = OverlayPalette.dp(context, 12)
             },
         )
         buttonRow.addView(
@@ -346,13 +528,13 @@ class ConfirmCardView(
 
         addView(headerView)
         addView(actionView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = OverlayPalette.dp(context, 6)
+            topMargin = OverlayPalette.dp(context, 8)
         })
         addView(reasonView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = OverlayPalette.dp(context, 4)
+            topMargin = OverlayPalette.dp(context, 6)
         })
         addView(buttonRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = OverlayPalette.dp(context, 12)
+            topMargin = OverlayPalette.dp(context, 16)
         })
     }
 
@@ -365,7 +547,7 @@ class ConfirmCardView(
 
 /**
  * Non-touchable overlay that draws a crisp #FF6233 outline and label badge around a target
- * element for Preview and Guide modes. Uses simple Paint/Canvas primitives (no blur or heavy shadows).
+ * element for Preview and Guide modes.
  */
 class TargetHighlightOverlayView(context: Context) : View(context) {
     private var targetBounds: Bounds? = null

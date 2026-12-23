@@ -6,15 +6,21 @@
 
 package com.freefall.android.ui
 
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +28,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,18 +38,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.freefall.android.data.AppSettings
+import com.freefall.android.model.ModelCatalog
 import com.freefall.android.model.ProviderKind
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetupScreen(
     settings: AppSettings,
     permissions: PermissionSnapshot,
     initialApiKey: (ProviderKind) -> String,
+    savedKeyPreviews: Map<ProviderKind, String>,
     onAcceptDisclosure: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
     onRequestNotifications: () -> Unit,
     onRequestMicrophone: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -56,33 +68,38 @@ fun SetupScreen(
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 Text(
                     text = "Accessibility Service Disclosure",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "Why Freefall needs Accessibility access:",
+                            text = "Why Skyfall needs Accessibility access:",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "• Reads visible screen elements (buttons, labels, and bounds) so you can navigate apps by voice or text.\n" +
-                                "• Takes a single on-demand screenshot only when the element tree is empty, you ask to look, or an action made no change.\n" +
-                                "• Performs taps, swipes, and typing you request, and pauses if you touch the screen.\n" +
+                            text = "• Reads visible screen elements (buttons, labels, and bounds) so you can navigate apps by voice or typing.\n\n" +
+                                "• Takes a single on-demand screenshot only when the element tree is empty, you ask to look, or an action made no change.\n\n" +
+                                "• Performs taps, swipes, and typing you request, and pauses immediately if you touch the screen.\n\n" +
                                 "• Password field values are NEVER read or sent, and banking apps are blocked by default.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
@@ -94,29 +111,29 @@ fun SetupScreen(
                     }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onAcceptDisclosure,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text("I Understand, Continue")
-                }
+            Button(
+                onClick = onAcceptDisclosure,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+            ) {
+                Text("I Understand, Continue")
             }
         }
         return
     }
 
     var chosenKind by rememberSaveable(settings.providerKind) { mutableStateOf(settings.providerKind) }
+    var chosenModel by rememberSaveable(chosenKind) { mutableStateOf(settings.modelFor(chosenKind)) }
     var apiKey by rememberSaveable(chosenKind) { mutableStateOf(initialApiKey(chosenKind)) }
+    var showKey by rememberSaveable { mutableStateOf(false) }
+    var savedBanner by rememberSaveable { mutableStateOf<String?>(null) }
     var previewStatus by rememberSaveable { mutableStateOf<String?>(null) }
 
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "setup_perms") {
             SetupCard(title = "1. Permissions (one at a time)") {
@@ -129,28 +146,37 @@ fun SetupScreen(
                 )
                 PermissionRow(
                     title = "Overlay Window",
-                    subtitle = "Floating bubble and Confirm dialog",
+                    subtitle = "Floating bubble, live bar & Confirm dialog",
                     granted = permissions.overlayEnabled,
                     actionLabel = "Grant",
                     onAction = onOpenOverlaySettings,
                 )
                 PermissionRow(
+                    title = "Microphone",
+                    subtitle = "Hold-to-talk & hands-free Live mode",
+                    granted = permissions.microphoneEnabled,
+                    actionLabel = "Allow",
+                    onAction = onRequestMicrophone,
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PermissionRow(
+                        title = "Exact Alarms (Routines)",
+                        subtitle = "Runs scheduled routines at exact times",
+                        granted = permissions.exactAlarmsAllowed,
+                        actionLabel = "Allow",
+                        onAction = onOpenExactAlarmSettings,
+                    )
+                }
+                PermissionRow(
                     title = "Notifications",
-                    subtitle = "Persistent Stop button while acting",
+                    subtitle = "Stop controls & scheduled routine alerts",
                     granted = permissions.notificationsEnabled,
                     actionLabel = "Allow",
                     onAction = onRequestNotifications,
                 )
                 PermissionRow(
-                    title = "Microphone",
-                    subtitle = "Hold-to-talk speech input",
-                    granted = permissions.microphoneEnabled,
-                    actionLabel = "Allow",
-                    onAction = onRequestMicrophone,
-                )
-                PermissionRow(
                     title = "Unrestricted Battery (OEM)",
-                    subtitle = "Prevents OEM battery saver from killing service",
+                    subtitle = "Prevents OEM battery saver from stopping agent",
                     granted = permissions.ignoringBatteryOptimizations,
                     actionLabel = "Check",
                     onAction = onOpenBatterySettings,
@@ -160,18 +186,29 @@ fun SetupScreen(
 
         item(key = "setup_model") {
             SetupCard(title = "2. Model Key & Host Consent") {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(ProviderKind.GEMINI, ProviderKind.OPENAI_COMPATIBLE, ProviderKind.ANTHROPIC).forEach { kind ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    listOf(
+                        ProviderKind.GEMINI,
+                        ProviderKind.GROQ,
+                        ProviderKind.OPENAI_COMPATIBLE,
+                        ProviderKind.ANTHROPIC,
+                    ).forEach { kind ->
                         FilterChip(
                             selected = chosenKind == kind,
                             onClick = {
                                 chosenKind = kind
+                                chosenModel = settings.modelFor(kind)
                                 apiKey = initialApiKey(kind)
+                                savedBanner = null
                             },
                             label = {
                                 Text(
                                     when (kind) {
                                         ProviderKind.GEMINI -> "Gemini"
+                                        ProviderKind.GROQ -> "Groq"
                                         ProviderKind.OPENAI_COMPATIBLE -> "OpenAI"
                                         ProviderKind.ANTHROPIC -> "Anthropic"
                                         ProviderKind.FAKE_DEMO -> "Demo"
@@ -182,9 +219,33 @@ fun SetupScreen(
                         )
                     }
                 }
-                val host = chosenKind.defaultBaseUrl.removePrefix("https://").substringBefore('/')
+
                 Text(
-                    text = "Will send screen elements and on-demand screenshots to $host.",
+                    text = "Quick model pick (${chosenKind.displayName})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ModelCatalog.presetsFor(chosenKind).take(3).forEach { preset ->
+                        FilterChip(
+                            selected = chosenModel == preset.id,
+                            onClick = { chosenModel = preset.id },
+                            label = { Text(preset.label) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
+                }
+
+                val host = chosenKind.defaultBaseUrl.removePrefix("https://").substringBefore('/')
+                val preview = savedKeyPreviews[chosenKind].orEmpty()
+                Text(
+                    text = buildString {
+                        append("Host: ").append(host)
+                        if (preview.isNotBlank()) append(" · Saved key: ").append(preview)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -193,16 +254,28 @@ fun SetupScreen(
                     onValueChange = { apiKey = it },
                     label = { Text("API Key (optional for offline Preview)") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        TextButton(
+                            onClick = { showKey = !showKey },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(if (showKey) "Hide" else "Show")
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(
                     onClick = {
-                        onSaveApiKeyAndConsent(chosenKind, chosenKind.defaultBaseUrl, chosenKind.defaultModel, apiKey)
+                        onSaveApiKeyAndConsent(chosenKind, chosenKind.defaultBaseUrl, chosenModel, apiKey)
+                        savedBanner = "Saved ${chosenKind.displayName} ($chosenModel) & approved $host"
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text("Save Key & Approve Host")
+                }
+                savedBanner?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -214,7 +287,10 @@ fun SetupScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     OutlinedButton(
                         onClick = {
                             onRunPreviewDemo { summary -> previewStatus = summary }
@@ -241,12 +317,12 @@ fun SetupScreen(
 @Composable
 private fun SetupCard(title: String, content: @Composable () -> Unit) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             content()
         }
@@ -263,10 +339,13 @@ private fun PermissionRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(
                 text = if (granted) "Ready" else subtitle,

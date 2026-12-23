@@ -23,7 +23,9 @@ import com.freefall.android.MainActivity
 
 const val ACTION_STOP_AGENT = "com.freefall.android.ACTION_STOP_AGENT"
 private const val CHANNEL_ID = "freefall_agent_status"
+private const val ROUTINE_CHANNEL_ID = "skyfall_routine_alerts"
 private const val NOTIFICATION_ID = 4101
+private const val ROUTINE_NOTIFICATION_ID = 4102
 
 class AgentNotificationHelper(private val context: Context) {
 
@@ -32,10 +34,20 @@ class AgentNotificationHelper(private val context: Context) {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Freefall Active Agent",
+                "Skyfall Active Agent",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Shows when Freefall is running and provides a quick Stop action."
+                description = "Shows when Skyfall is running and provides a quick Stop action."
+            }
+            nm.createNotificationChannel(channel)
+        }
+        if (nm.getNotificationChannel(ROUTINE_CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                ROUTINE_CHANNEL_ID,
+                "Scheduled Routines",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Alerts when an alarm-scheduled Skyfall routine triggers."
             }
             nm.createNotificationChannel(channel)
         }
@@ -67,17 +79,47 @@ class AgentNotificationHelper(private val context: Context) {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Freefall is active")
+            .setSmallIcon(com.freefall.android.R.drawable.ic_qs_freefall)
+            .setContentTitle("Skyfall is active")
             .setContentText(taskSummary.ifBlank { "Operating screen…" })
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openPending)
-            .addAction(android.R.drawable.ic_media_pause, "STOP", stopPending)
+            .addAction(com.freefall.android.R.drawable.ic_stop, "STOP", stopPending)
             .build()
 
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun showRoutineAlert(title: String, body: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        ensureChannel()
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            102,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, ROUTINE_CHANNEL_ID)
+            .setSmallIcon(com.freefall.android.R.drawable.ic_qs_freefall)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(openPending)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(ROUTINE_NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
         }
     }

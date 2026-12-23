@@ -160,6 +160,7 @@ class SpeechCaptureManager(
     private var audioRecordJob: Job? = null
     private var currentPcmBuffer: ByteArrayOutputStream? = null
     private var activeCallback: ((String) -> Unit)? = null
+    private var activeErrorCallback: ((Int, String) -> Unit)? = null
     private var activeSettings: AppSettings = AppSettings()
     private var activeSttKey: String = ""
 
@@ -176,16 +177,20 @@ class SpeechCaptureManager(
         settings: AppSettings,
         apiKey: String,
         onPartial: (String) -> Unit = {},
+        onError: (Int, String) -> Unit = { _, _ -> },
         onFinal: (String) -> Unit,
     ) {
         if (!hasMicPermission()) {
-            _state.value = SpeechUiState(error = "Microphone permission is required for voice input.")
+            val msg = "Microphone permission is required for voice input."
+            _state.value = SpeechUiState(error = msg)
+            onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, msg)
             return
         }
         stopSilently()
         activeSettings = settings
         activeSttKey = apiKey
         activeCallback = onFinal
+        activeErrorCallback = onError
 
         val useOnDevice = (settings.voiceMode == VoiceRecognitionMode.AUTO || settings.voiceMode == VoiceRecognitionMode.ON_DEVICE_ONLY) &&
             isOnDeviceAvailable()
@@ -194,10 +199,12 @@ class SpeechCaptureManager(
             SpeechRecognizer.isRecognitionAvailable(context)
 
         when {
-            useOnDevice -> startPlatformRecognizer(onDevice = true, onPartial = onPartial, onFinal = onFinal)
-            useSystemRecognizer -> startPlatformRecognizer(onDevice = false, onPartial = onPartial, onFinal = onFinal)
+            useOnDevice -> startPlatformRecognizer(onDevice = true, onPartial = onPartial, onError = onError, onFinal = onFinal)
+            useSystemRecognizer -> startPlatformRecognizer(onDevice = false, onPartial = onPartial, onError = onError, onFinal = onFinal)
             settings.voiceMode == VoiceRecognitionMode.ON_DEVICE_ONLY -> {
-                _state.value = SpeechUiState(error = "On-device speech recognition is unavailable on this phone. Choose Auto or Transcription endpoint in Settings > Voice.")
+                val msg = "On-device speech recognition is unavailable on this phone. Choose Auto or Transcription endpoint in Settings > Voice."
+                _state.value = SpeechUiState(error = msg)
+                onError(-1, msg)
             }
             else -> startAudioRecordFallback(onFinal)
         }
@@ -214,6 +221,7 @@ class SpeechCaptureManager(
     }
 
     fun cancel() {
+        activeErrorCallback = null
         stopSilently()
         _state.value = SpeechUiState()
     }
@@ -235,6 +243,7 @@ class SpeechCaptureManager(
     private fun startPlatformRecognizer(
         onDevice: Boolean,
         onPartial: (String) -> Unit,
+        onError: (Int, String) -> Unit,
         onFinal: (String) -> Unit,
     ) {
         val label = if (onDevice) "On-device SpeechRecognizer" else "System SpeechRecognizer"
@@ -261,6 +270,7 @@ class SpeechCaptureManager(
                         val msg = mapRecognizerError(error)
                         _state.value = SpeechUiState(backendLabel = label, error = msg)
                         cleanupRecognizer()
+                        onError(error, msg)
                     }
 
                     override fun onResults(results: Bundle?) {

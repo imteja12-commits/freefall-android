@@ -32,11 +32,14 @@ data class AppSettings(
     val providerKind: ProviderKind = ProviderKind.GEMINI,
     val baseUrl: String = ProviderKind.GEMINI.defaultBaseUrl,
     val model: String = ProviderKind.GEMINI.defaultModel,
+    val providerModels: Map<ProviderKind, String> = emptyMap(),
+    val providerBaseUrls: Map<ProviderKind, String> = emptyMap(),
     val visionEnabled: Boolean = true,
     val voiceMode: VoiceRecognitionMode = VoiceRecognitionMode.AUTO,
     val sttEndpointUrl: String = "https://api.openai.com/v1/audio/transcriptions",
     val sttModel: String = "whisper-1",
     val ttsRepliesEnabled: Boolean = false,
+    val liveAutoSpeak: Boolean = true,
     val customBlockedPackages: Set<String> = emptySet(),
     val customAllowedPackages: Set<String> = emptySet(),
     val consentedHosts: Set<String> = emptySet(),
@@ -44,6 +47,14 @@ data class AppSettings(
     val accessibilityDisclosureAccepted: Boolean = false,
     val setupCompleted: Boolean = false,
 ) {
+    fun modelFor(kind: ProviderKind): String =
+        if (kind == providerKind) model.ifBlank { kind.defaultModel }
+        else providerModels[kind]?.takeIf { it.isNotBlank() } ?: kind.defaultModel
+
+    fun baseUrlFor(kind: ProviderKind): String =
+        if (kind == providerKind) baseUrl.ifBlank { kind.defaultBaseUrl }
+        else providerBaseUrls[kind]?.takeIf { it.isNotBlank() } ?: kind.defaultBaseUrl
+
     fun toProviderConfig(apiKey: String): ProviderConfig = ProviderConfig(
         kind = providerKind,
         baseUrl = baseUrl,
@@ -65,12 +76,16 @@ class SettingsStore(private val context: Context) {
         val STT_ENDPOINT = stringPreferencesKey("stt_endpoint_url")
         val STT_MODEL = stringPreferencesKey("stt_model")
         val TTS_REPLIES = booleanPreferencesKey("tts_replies_enabled")
+        val LIVE_AUTO_SPEAK = booleanPreferencesKey("live_auto_speak")
         val CUSTOM_BLOCKED = stringSetPreferencesKey("custom_blocked_pkgs")
         val CUSTOM_ALLOWED = stringSetPreferencesKey("custom_allowed_pkgs")
         val CONSENTED_HOSTS = stringSetPreferencesKey("consented_hosts")
         val ALLOWED_INSECURE_HOSTS = stringSetPreferencesKey("allowed_insecure_hosts")
         val DISCLOSURE_ACCEPTED = booleanPreferencesKey("disclosure_accepted")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
+
+        fun modelFor(kind: ProviderKind) = stringPreferencesKey("model_${kind.name}")
+        fun baseUrlFor(kind: ProviderKind) = stringPreferencesKey("base_url_${kind.name}")
     }
 
     val settingsFlow: Flow<AppSettings> = context.freefallDataStore.data.map { prefs ->
@@ -78,15 +93,24 @@ class SettingsStore(private val context: Context) {
         val kind = ProviderKind.entries.firstOrNull { it.name == kindName } ?: ProviderKind.GEMINI
         val voiceName = prefs[Keys.VOICE_MODE] ?: VoiceRecognitionMode.AUTO.name
         val voiceMode = VoiceRecognitionMode.entries.firstOrNull { it.name == voiceName } ?: VoiceRecognitionMode.AUTO
+        val savedModels = ProviderKind.entries.associateWith { k ->
+            prefs[Keys.modelFor(k)] ?: if (k == kind) (prefs[Keys.MODEL] ?: k.defaultModel) else k.defaultModel
+        }
+        val savedUrls = ProviderKind.entries.associateWith { k ->
+            prefs[Keys.baseUrlFor(k)] ?: if (k == kind) (prefs[Keys.BASE_URL] ?: k.defaultBaseUrl) else k.defaultBaseUrl
+        }
         AppSettings(
             providerKind = kind,
-            baseUrl = prefs[Keys.BASE_URL] ?: kind.defaultBaseUrl,
-            model = prefs[Keys.MODEL] ?: kind.defaultModel,
+            baseUrl = prefs[Keys.BASE_URL] ?: savedUrls[kind] ?: kind.defaultBaseUrl,
+            model = prefs[Keys.MODEL] ?: savedModels[kind] ?: kind.defaultModel,
+            providerModels = savedModels,
+            providerBaseUrls = savedUrls,
             visionEnabled = prefs[Keys.VISION_ENABLED] ?: true,
             voiceMode = voiceMode,
             sttEndpointUrl = prefs[Keys.STT_ENDPOINT] ?: "https://api.openai.com/v1/audio/transcriptions",
             sttModel = prefs[Keys.STT_MODEL] ?: "whisper-1",
             ttsRepliesEnabled = prefs[Keys.TTS_REPLIES] ?: false,
+            liveAutoSpeak = prefs[Keys.LIVE_AUTO_SPEAK] ?: true,
             customBlockedPackages = prefs[Keys.CUSTOM_BLOCKED] ?: emptySet(),
             customAllowedPackages = prefs[Keys.CUSTOM_ALLOWED] ?: emptySet(),
             consentedHosts = prefs[Keys.CONSENTED_HOSTS] ?: emptySet(),
@@ -99,10 +123,14 @@ class SettingsStore(private val context: Context) {
     suspend fun current(): AppSettings = settingsFlow.first()
 
     suspend fun updateProvider(kind: ProviderKind, baseUrl: String, model: String, visionEnabled: Boolean) {
+        val cleanUrl = baseUrl.trim().ifBlank { kind.defaultBaseUrl }.trimEnd('/')
+        val cleanModel = model.trim().ifBlank { kind.defaultModel }
         context.freefallDataStore.edit { prefs ->
             prefs[Keys.PROVIDER_KIND] = kind.name
-            prefs[Keys.BASE_URL] = baseUrl.trim().ifBlank { kind.defaultBaseUrl }
-            prefs[Keys.MODEL] = model.trim().ifBlank { kind.defaultModel }
+            prefs[Keys.BASE_URL] = cleanUrl
+            prefs[Keys.MODEL] = cleanModel
+            prefs[Keys.modelFor(kind)] = cleanModel
+            prefs[Keys.baseUrlFor(kind)] = cleanUrl
             prefs[Keys.VISION_ENABLED] = visionEnabled
         }
     }
@@ -113,6 +141,12 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.STT_ENDPOINT] = sttEndpointUrl.trim().ifBlank { "https://api.openai.com/v1/audio/transcriptions" }
             prefs[Keys.STT_MODEL] = sttModel.trim().ifBlank { "whisper-1" }
             prefs[Keys.TTS_REPLIES] = ttsEnabled
+        }
+    }
+
+    suspend fun setLiveAutoSpeak(enabled: Boolean) {
+        context.freefallDataStore.edit { prefs ->
+            prefs[Keys.LIVE_AUTO_SPEAK] = enabled
         }
     }
 

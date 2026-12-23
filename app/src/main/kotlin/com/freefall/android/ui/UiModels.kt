@@ -19,12 +19,19 @@ enum class AppScreen {
     SETUP,
 }
 
+enum class HomeTab(val label: String) {
+    LIVE("Live"),
+    ROUTINES("Routines"),
+    TREE("Screen"),
+}
+
 @Immutable
 data class PermissionSnapshot(
     val accessibilityEnabled: Boolean = false,
     val overlayEnabled: Boolean = false,
     val notificationsEnabled: Boolean = true,
     val microphoneEnabled: Boolean = false,
+    val exactAlarmsAllowed: Boolean = true,
     val ignoringBatteryOptimizations: Boolean = false,
     val onDeviceSpeechAvailable: Boolean = false,
 )

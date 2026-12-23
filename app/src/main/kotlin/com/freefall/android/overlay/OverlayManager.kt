@@ -28,8 +28,8 @@ import java.util.concurrent.atomic.AtomicReference
 private const val CONFIRM_TIMEOUT_MS = 60_000L
 
 /**
- * Manages the plain-View floating bubble, step card, confirmation card, and Preview/Guide target
- * highlights over other apps. Never lets the overlay cover the active target or appear in screenshots.
+ * Manages the plain-View floating bubble, quick type/live command bar, step card,
+ * confirmation card, and Preview/Guide target highlights over external apps.
  */
 class OverlayManager(
     private val context: Context,
@@ -37,6 +37,9 @@ class OverlayManager(
     private val onHoldTalkStart: () -> Unit,
     private val onHoldTalkEnd: () -> Unit,
     private val onStopRequested: () -> Unit,
+    private val onSubmitText: (String) -> Unit = {},
+    private val onToggleLive: () -> Unit = {},
+    private val onOpenApp: () -> Unit = {},
 ) : OverlayHighlighter, ConfirmationPrompter {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -44,6 +47,7 @@ class OverlayManager(
 
     private var bubbleView: FloatingBubbleView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+    private var quickCommandView: QuickCommandOverlayView? = null
     private var stepCardView: StepCardView? = null
     private var stepCardParams: WindowManager.LayoutParams? = null
     private var confirmCardView: ConfirmCardView? = null
@@ -54,20 +58,36 @@ class OverlayManager(
     @Volatile
     private var hiddenForScreenshot = false
 
+    @Volatile
+    private var liveVoiceActive = false
+
     fun hasOverlayAccess(): Boolean =
         bridge.currentService() != null || Settings.canDrawOverlays(context)
+
+    fun setLiveMode(active: Boolean) {
+        liveVoiceActive = active
+        mainHandler.post {
+            bubbleView?.applyStatus(lastAgentStatus, isLive = active)
+            quickCommandView?.updateLiveState(active)
+        }
+    }
+
+    private var lastAgentStatus: AgentStatus = AgentStatus.IDLE
 
     fun showBubble() {
         mainHandler.post {
             if (!hasOverlayAccess()) return@post
             ensureBubbleAttached()
             bubbleView?.visibility = if (hiddenForScreenshot) View.INVISIBLE else View.VISIBLE
+            bubbleView?.applyStatus(lastAgentStatus, isLive = liveVoiceActive)
         }
     }
 
     fun hideAll() {
         mainHandler.post {
             pendingConfirm.getAndSet(null)?.complete(false)
+            detachView(quickCommandView)
+            quickCommandView = null
             detachView(confirmCardView)
             confirmCardView = null
             detachView(stepCardView)
@@ -79,32 +99,81 @@ class OverlayManager(
         }
     }
 
-    fun updateState(ui: AgentUiState) {
+    fun toggleQuickCommandBar() {
         mainHandler.post {
             if (!hasOverlayAccess()) return@post
-            val active = ui.status != AgentStatus.IDLE || ui.spokenOrStatusMessage.isNotBlank()
+            if (quickCommandView != null) {
+                detachView(quickCommandView)
+                quickCommandView = null
+                return@post
+            }
+            val bar = QuickCommandOverlayView(
+                context = overlayContext(),
+                onSubmitText = { text ->
+                    detachView(quickCommandView)
+                    quickCommandView = null
+                    onSubmitText(text)
+                },
+                onToggleLive = onToggleLive,
+                onOpenApp = {
+                    detachView(quickCommandView)
+                    quickCommandView = null
+                    onOpenApp()
+                },
+                onClose = {
+                    detachView(quickCommandView)
+                    quickCommandView = null
+                },
+            )
+            bar.updateLiveState(liveVoiceActive)
+            val lp = WindowManager.LayoutParams(
+                screenWidthPx() - OverlayPalette.dp(context, 32),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                resolveOverlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = OverlayPalette.dp(context, 64)
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+            }
+            val added = try { windowManager?.addView(bar, lp); windowManager != null } catch (_: Throwable) { false }
+            if (added) {
+                quickCommandView = bar
+            }
+        }
+    }
+
+    fun updateState(ui: AgentUiState) {
+        lastAgentStatus = ui.status
+        mainHandler.post {
+            if (!hasOverlayAccess()) return@post
+            val active = ui.status != AgentStatus.IDLE || ui.spokenOrStatusMessage.isNotBlank() || liveVoiceActive
             if (bubbleView != null || active) {
                 ensureBubbleAttached()
-                bubbleView?.applyStatus(ui.status)
+                bubbleView?.applyStatus(ui.status, isLive = liveVoiceActive)
             }
 
-            if (ui.status == AgentStatus.IDLE && ui.errorMessage == null && ui.spokenOrStatusMessage.isBlank()) {
+            if (ui.status == AgentStatus.IDLE && ui.errorMessage == null && ui.spokenOrStatusMessage.isBlank() && !liveVoiceActive) {
                 detachView(stepCardView)
                 stepCardView = null
             } else {
-                val label = when (ui.status) {
-                    AgentStatus.LISTENING -> "Listening"
-                    AgentStatus.THINKING -> "Thinking (turn ${ui.turn}/${ui.maxTurns})"
-                    AgentStatus.ACTING -> "Acting (turn ${ui.turn}/${ui.maxTurns})"
-                    AgentStatus.WAITING_CONFIRMATION -> "Waiting for approval"
-                    AgentStatus.PAUSED -> "Paused"
-                    AgentStatus.ERROR -> "Attention"
-                    AgentStatus.IDLE -> "Freefall"
+                val label = when {
+                    ui.status == AgentStatus.LISTENING -> if (liveVoiceActive) "Skyfall Live · Listening" else "Listening"
+                    ui.status == AgentStatus.THINKING -> "Thinking (turn ${ui.turn}/${ui.maxTurns})"
+                    ui.status == AgentStatus.ACTING -> "Acting (turn ${ui.turn}/${ui.maxTurns})"
+                    ui.status == AgentStatus.WAITING_CONFIRMATION -> "Waiting for approval"
+                    ui.status == AgentStatus.PAUSED -> "Paused"
+                    ui.status == AgentStatus.ERROR -> "Attention"
+                    liveVoiceActive -> "Skyfall Live · Ready"
+                    else -> "Skyfall"
                 }
                 val detail = ui.errorMessage
                     ?: ui.steps.lastOrNull()?.text
-                    ?: ui.spokenOrStatusMessage.ifBlank { ui.currentTask }
-                val showStop = ui.status == AgentStatus.THINKING ||
+                    ?: ui.spokenOrStatusMessage.ifBlank { ui.currentTask.ifBlank { if (liveVoiceActive) "Speak your next request…" else "" } }
+                val showStop = liveVoiceActive ||
+                    ui.status == AgentStatus.THINKING ||
                     ui.status == AgentStatus.ACTING ||
                     ui.status == AgentStatus.WAITING_CONFIRMATION
                 if (detail.isNotBlank() || showStop) {
@@ -179,7 +248,6 @@ class OverlayManager(
             }
         }
 
-        // No answer within 60s -> false ("no answer means no")
         val answer = withTimeoutOrNull(CONFIRM_TIMEOUT_MS) {
             deferred.await()
         } ?: false
@@ -195,6 +263,7 @@ class OverlayManager(
         hiddenForScreenshot = true
         mainHandler.post {
             bubbleView?.visibility = View.INVISIBLE
+            quickCommandView?.visibility = View.INVISIBLE
             stepCardView?.visibility = View.INVISIBLE
             confirmCardView?.visibility = View.INVISIBLE
             highlightView?.visibility = View.INVISIBLE
@@ -205,6 +274,7 @@ class OverlayManager(
         hiddenForScreenshot = false
         mainHandler.post {
             bubbleView?.visibility = View.VISIBLE
+            quickCommandView?.visibility = View.VISIBLE
             stepCardView?.visibility = View.VISIBLE
             confirmCardView?.visibility = View.VISIBLE
             highlightView?.visibility = View.VISIBLE
@@ -226,6 +296,7 @@ class OverlayManager(
             context = overlayContext(),
             onHoldTalkStart = onHoldTalkStart,
             onHoldTalkEnd = onHoldTalkEnd,
+            onTapIdle = { toggleQuickCommandBar() },
             onTapWhileActive = onStopRequested,
             onDragDelta = { dx, dy ->
                 val lp = bubbleParams ?: return@FloatingBubbleView
@@ -304,7 +375,6 @@ class OverlayManager(
     private fun chooseVerticalGravity(target: Bounds?): Int {
         if (target == null) return Gravity.BOTTOM
         val h = screenHeightPx()
-        // If target sits in the lower half of the screen, place card at top so it never covers target
         return if (target.centerY > h / 2) Gravity.TOP else Gravity.BOTTOM
     }
 

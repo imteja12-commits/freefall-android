@@ -1,17 +1,15 @@
-# Freefall for Android
+# Skyfall (Freefall for Android)
 
-Lightweight accessibility-based mobile AI assistant for Android 11+ (`minSdk 30`, `targetSdk 37`, `arm64-v8a`), built in Kotlin with Jetpack Compose, Material 3, and plain `WindowManager` overlays.
+Minimal, accessibility-based live mobile AI assistant for Android 11+ (`minSdk 30`, `targetSdk 37`, `arm64-v8a`), built in pure Kotlin with Jetpack Compose, Material 3, and plain `WindowManager` overlays.
 
-Inspired by and compatible with the MIT-licensed Freefall behavioral architecture ([`LICENSE`](LICENSE)).
+Preserves MIT licensing and behavioral architecture from Freefall ([`LICENSE`](LICENSE)).
 
-## Highlights
+## What's New in v0.2.0
 
-- **Single Kotlin process** — zero Python runtime, WebView, Firebase, or analytics SDKs.
-- **Accessibility-first screen understanding** — extracts a redacted, 120-row element table with `norm1000` coordinates and falls back to `AccessibilityService.takeScreenshot()` only when needed.
-- **Instant offline commands** — fast local execution (`open`, `scroll`, `back`, `home`, `recents`, `notifications`, literal `tap`/`type`, `torch`, `volume`) without an LLM call.
-- **BYO Model Providers** — streaming SSE adapters for Gemini, OpenAI-compatible endpoints, and Anthropic, plus a deterministic `FAKE_DEMO` mode.
-- **Safety gate & floating overlay** — password-field redaction, banking/admin app blocklist, confirm cards for risky actions, double-press Volume Down emergency stop, Quick Settings tile, and Android Keystore AES-256-GCM key storage.
-- **Three-screen Compose UI** — Home, Settings, and Setup (with explicit Accessibility Service disclosure).
+- **Minimal Skyfall Icon & Breathable Material 3 UI** — matte obsidian + `#FF6233` Skyfall adaptive icon (plus monochrome themed layer), crisp vector tab icons, `FlowRow` wrapping controls, and generous zero-overlap spacing across every screen and card.
+- **Groq + Model Picker + Live Model Discovery** — native **Groq** preset (`https://api.groq.com/openai/v1`), curated presets for **Gemini**, **Groq**, **OpenAI**, and **Anthropic**, live `/models` fetching via your API key, custom model ID support, and explicit Save / Update / Remove controls in Android Keystore AES-256-GCM.
+- **Skydive-Inspired Live Mode & Type-Anywhere** — continuous hands-free **Go Live** voice loop (auto-listen → act → brief spoken reply → listen again), spacious **Type & Do** command bar, and tapping the floating Skyfall bubble over any app opens a floating command bar to type or toggle Live without leaving your screen.
+- **Exact-Time Scheduled Routines (Alarms)** — save routines with an exact hour/minute and repeat days (Once, Daily, Weekdays, or custom days), backed by Android `AlarmManager` with automatic reboot re-scheduling.
 
 ## Build & Verify
 
@@ -23,7 +21,7 @@ Inspired by and compatible with the MIT-licensed Freefall behavioral architectur
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :baselineprofile:assembleBenchmark :app:assembleRelease --no-daemon
 ```
 
-> **Note:** On-device instrumented tests (`FixtureAgentInstrumentedTest`), live `AccessibilityService` verification, `BaselineProfileGenerator`, `StartupBenchmarks`, speech recognition, and 4 GB memory/latency soak tests require a physical `arm64-v8a` Android 11+ phone or a KVM-enabled Android host.
+> **Note:** On-device instrumented tests (`FixtureAgentInstrumentedTest`), live `AccessibilityService` verification, `BaselineProfileGenerator`, `StartupBenchmarks`, speech recognition, exact-alarm firing on real hardware, and 4 GB memory/latency soak tests require a physical `arm64-v8a` Android 11+ phone or a KVM-enabled Android host.
 
 ## License
 
