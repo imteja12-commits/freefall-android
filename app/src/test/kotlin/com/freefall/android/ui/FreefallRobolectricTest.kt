@@ -7,7 +7,10 @@
 package com.freefall.android.ui
 
 import android.app.Application
+import android.graphics.Insets
 import android.view.View
+import android.view.WindowInsets
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -156,5 +159,49 @@ class FreefallRobolectricTest {
         val confirmCard = ConfirmCardView(app) {}
         confirmCard.bind("press #5 (button \"Send\")", "send or submit")
         assertTrue(confirmCard.contentDescription.toString().contains("Confirm action"))
+    }
+
+    @Test
+    fun imeOpenPositionsComposerWithoutNavigationBarDoubleGap() {
+        val app = ApplicationProvider.getApplicationContext<FreefallApplication>()
+        val controller = FreefallUiController(app, app.container)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            FreefallAndroidTheme {
+                FreefallAppRoot(
+                    controller = controller,
+                    onOpenAccessibilitySettings = {},
+                    onOpenOverlaySettings = {},
+                    onOpenExactAlarmSettings = {},
+                    onOpenBatterySettings = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Home screen").performClick()
+        composeRule.waitForIdle()
+
+        val root = requireNotNull(hostView)
+        val beforeIme = composeRule.onNodeWithTag("home_composer_card").fetchSemanticsNode().boundsInRoot
+        val gapClosedPx = root.height - beforeIme.bottom
+        assertTrue("Expected composer above NavigationBar (>= 80dp), gapClosedPx=$gapClosedPx", gapClosedPx >= 80f)
+
+        val imeHeightPx = 220
+        composeRule.runOnUiThread {
+            val simulated = WindowInsets.Builder()
+                .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            root.dispatchApplyWindowInsets(simulated)
+        }
+        composeRule.waitForIdle()
+
+        val withIme = composeRule.onNodeWithTag("home_composer_card").fetchSemanticsNode().boundsInRoot
+        val gapAboveKeyboardPx = (root.height - imeHeightPx) - withIme.bottom
+        assertTrue(
+            "Expected composer flush above keyboard (~10dp, no NavigationBar gap), got ${gapAboveKeyboardPx}px (gapClosedPx=$gapClosedPx)",
+            gapAboveKeyboardPx in 6f..20f,
+        )
     }
 }
